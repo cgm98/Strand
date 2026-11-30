@@ -79,6 +79,29 @@ bun run tauri build
 
 Generates binaries/installers for the host system (`.deb`/`AppImage` on Linux, `.dmg`/`.app` on macOS) in `src-tauri/target/release/bundle/`.
 
+### MCP server (optional, for AI assistants)
+
+Strand ships a local [MCP](https://modelcontextprotocol.io) server (`strand-mcp`) that lets an AI assistant read and edit your notes directly — list/search/create/update notes, folders and tags. It reuses the same validated logic as the desktop app (optimistic versioning, link syncing, tag normalization) and opens the same `notas.db` (SQLite's WAL mode supports this safely even while the app is open).
+
+```bash
+cd src-tauri
+cargo build --release --bin strand-mcp
+```
+
+Then point your MCP client at the compiled binary, e.g. in Claude Code's `.mcp.json` or Claude Desktop's config:
+
+```json
+{
+  "mcpServers": {
+    "strand": {
+      "command": "/absolute/path/to/notas/src-tauri/target/release/strand-mcp"
+    }
+  }
+}
+```
+
+By default it opens `$XDG_DATA_HOME/io.github.cgm98.strand/notas.db` (or `~/.local/share/io.github.cgm98.strand/notas.db`), the same path the desktop app uses. Set `STRAND_DB_PATH` to point it at a different file (useful for testing against a copy of your notes first).
+
 ### Backend tests and lint (Rust)
 
 ```bash

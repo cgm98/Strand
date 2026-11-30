@@ -1,10 +1,10 @@
 mod appearance;
 mod attachments;
 mod commands;
-mod db;
-mod error;
-mod models;
-mod repo;
+pub mod db;
+pub mod error;
+pub mod models;
+pub mod repo;
 mod util;
 mod vault;
 
