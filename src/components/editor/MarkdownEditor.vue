@@ -10,7 +10,6 @@ import { ArrowDownToLine, ArrowUpToLine, BookOpen, Clock, FileText, MoreHorizont
 import LiveEditor from "./LiveEditor.vue";
 import NoteOutline from "./NoteOutline.vue";
 import NoteBreadcrumb from "../NoteBreadcrumb.vue";
-import PresentationView from "../PresentationView.vue";
 import { extractOutline, type OutlineItem } from "../../lib/outline";
 import { renderMarkdown } from "../../lib/markdown";
 import { sanitizeHtml } from "../../lib/sanitize";
@@ -60,10 +59,11 @@ const folderOptions = computed(() =>
 const breadcrumbs = computed(() => folderPath(props.folders, activeFile.value?.folderId ?? null));
 
 const sourceMode = ref(false);
-const widePage = ref(false);
+// Página ancha por defecto: la mayoría de las notas se leen mejor sin la
+// columna angosta (pensada originalmente para prosa larga).
+const widePage = ref(true);
 const showProperties = ref(false);
 const isHistoryOpen = ref(false);
-const isPresenting = ref(false);
 const liveEditor = ref<InstanceType<typeof LiveEditor>>();
 
 // ---------- Exportar a PDF ----------
@@ -216,7 +216,6 @@ function noteMenu(): MenuEntry[] {
     { label: "Página ancha", checked: widePage.value, action: () => (widePage.value = !widePage.value) },
     { label: "Ver Markdown sin formato", checked: sourceMode.value, action: () => (sourceMode.value = !sourceMode.value) },
     "separator",
-    { label: "Presentación", action: () => (isPresenting.value = true) },
     { label: "Exportar a PDF (imprimir)…", action: exportPdf },
     "separator",
     {
@@ -595,7 +594,6 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
         }
       "
     />
-    <PresentationView v-if="isPresenting && activeNote" :title="activeNote.title" :source="activeNote.body" @close="isPresenting = false" />
   </div>
   <Teleport to="body">
     <div v-if="printing" id="print-sheet" class="markdown-reading">
