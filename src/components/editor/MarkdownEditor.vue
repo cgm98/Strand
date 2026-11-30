@@ -218,13 +218,6 @@ function noteMenu(): MenuEntry[] {
     "separator",
     { label: "Exportar a PDF (imprimir)…", action: exportPdf },
     "separator",
-    {
-      label: "Mover a",
-      children: [
-        { label: "Raíz", checked: !file.folderId, action: () => emit("moveNote", file.id, null) },
-        ...folderOptions.value.map((f) => ({ label: f.label, checked: file.folderId === f.id, action: () => emit("moveNote", file.id, f.id) })),
-      ],
-    },
     { label: "Mover a la papelera", danger: true, action: () => emit("trashNote", file.id) },
   ];
 }
