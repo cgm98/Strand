@@ -6,7 +6,7 @@ import { onMounted, ref } from "vue";
 import { Copy, FolderOpen, Monitor, Moon, Plus, RefreshCw, Sun } from "lucide-vue-next";
 import Modal from "./Modal.vue";
 import CreateThemeDialog from "./CreateThemeDialog.vue";
-import { ApiError, type ColorScheme, type CssKind } from "../lib/api";
+import { errorMessage, type ColorScheme, type CssKind } from "../lib/api";
 import { builtinThemes, swatches, themeCategories } from "../themes";
 import { useAppearance } from "../composables/useAppearance";
 import { useToast } from "../composables/useToast";
@@ -19,7 +19,7 @@ const reloading = ref(false);
 const duplicating = ref("");
 const creatingTheme = ref(false);
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
+const message = errorMessage;
 
 async function run(task: () => Promise<unknown>, label: string) {
   try {

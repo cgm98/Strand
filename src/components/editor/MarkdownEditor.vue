@@ -15,7 +15,7 @@ import { extractOutline, type OutlineItem } from "../../lib/outline";
 import { renderMarkdown } from "../../lib/markdown";
 import { sanitizeHtml } from "../../lib/sanitize";
 import VersionHistory from "../VersionHistory.vue";
-import { api, ApiError, type Note, type NoteSummary } from "../../lib/api";
+import { api, ApiError, errorMessage, type Note, type NoteSummary } from "../../lib/api";
 import { folderPath } from "../../lib/noteTree";
 import { useNotesStore } from "../../stores/notes";
 import { useContextMenu, type MenuEntry } from "../../composables/useContextMenu";
@@ -264,7 +264,7 @@ const tagSuggestions = computed(() => {
   const current = new Set(noteTagList.value.map((t) => t.name));
   return store.tags.filter((t) => !current.has(t.name) && t.name.includes(q)).slice(0, 6);
 });
-const message = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
+const message = errorMessage;
 
 async function applyTags(names: string[]) {
   if (!activeFile.value) return;

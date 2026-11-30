@@ -4,7 +4,7 @@
 import { ref } from "vue";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import Modal from "./Modal.vue";
-import { api, ApiError } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { useToast } from "../composables/useToast";
 import { useConfirm } from "../composables/useConfirm";
 
@@ -14,7 +14,7 @@ const { confirm } = useConfirm();
 const includeTrash = ref(false);
 const busy = ref<"" | "export" | "import" | "legacy" | "prune">("");
 
-const fail = (label: string, e: unknown) => toast.error(`${label}: ${e instanceof ApiError ? e.message : String(e)}`);
+const fail = (label: string, e: unknown) => toast.error(`${label}: ${errorMessage(e)}`);
 
 async function exportZip() {
   const date = new Date().toISOString().slice(0, 10);

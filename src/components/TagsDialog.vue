@@ -4,7 +4,7 @@
 import { onMounted, ref } from "vue";
 import { ChevronRight } from "lucide-vue-next";
 import Modal from "./Modal.vue";
-import { ApiError, type NoteSummary, type Tag } from "../lib/api";
+import { errorMessage, type NoteSummary, type Tag } from "../lib/api";
 import { useNotesStore } from "../stores/notes";
 import { useConfirm } from "../composables/useConfirm";
 import { useToast } from "../composables/useToast";
@@ -13,7 +13,7 @@ const emit = defineEmits<{ (e: "close"): void; (e: "selectFile", id: string): vo
 const store = useNotesStore();
 const { confirm } = useConfirm();
 const toast = useToast();
-const message = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
+const message = errorMessage;
 
 const loading = ref(true);
 const openTagId = ref<string | null>(null);
@@ -39,7 +39,7 @@ async function toggle(tagId: string) {
   if (notesByTag.value[tagId]) return;
   notesLoading.value = tagId;
   try {
-    notesByTag.value[tagId] = await store.notesByTag(tagId);
+    notesByTag.value[tagId] = await store.loadNotesByTag(tagId);
   } catch (e) {
     toast.error(message(e));
   } finally {

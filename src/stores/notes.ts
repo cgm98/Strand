@@ -1,5 +1,13 @@
 // Sustituye a concept.store y folder.store de cogni-vault. Habla con el backend
 // Rust a través de `api` (IPC de Tauri) en lugar de fetch a /api/*.
+//
+// Convención: la mayoría de componentes leen/mutan notas y carpetas a través
+// de este store. Algunos (VaultDialog, TrashDialog) hacen operaciones masivas
+// llamando a `api` directamente y después emiten un evento `changed` que
+// `App.vue` resuelve llamando a `loadAll()` — está bien, pero es implícito:
+// cualquier operación nueva que cambie notas/carpetas desde fuera de este
+// store debe terminar llamando a `loadAll()` o `refreshFolders()`, o el
+// estado en memoria queda desincronizado sin que nada lo avise.
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api, type CreateNote, type Folder, type Note, type NoteSummary, type Tag } from "../lib/api";
@@ -182,7 +190,11 @@ export const useNotesStore = defineStore("notes", () => {
     for (const key of Object.keys(noteTags.value)) noteTags.value[key] = noteTags.value[key].filter((t) => t.id !== id);
   }
 
-  function notesByTag(tagId: string) {
+  /**
+   * A diferencia de `loadAll`/`refreshFolders`, no toca `summaries`/`notes`:
+   * devuelve un resultado nuevo sin pasar por la caché del store.
+   */
+  function loadNotesByTag(tagId: string) {
     return api.listNotes(tagId);
   }
 
@@ -214,6 +226,6 @@ export const useNotesStore = defineStore("notes", () => {
     loadNoteTags,
     setNoteTags,
     deleteTag,
-    notesByTag,
+    loadNotesByTag,
   };
 });

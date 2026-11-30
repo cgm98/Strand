@@ -4,7 +4,7 @@
 import { nextTick, onMounted, ref, watch } from "vue";
 import Modal from "./Modal.vue";
 import NoteBreadcrumb from "./NoteBreadcrumb.vue";
-import { api, ApiError, highlight, type SearchHit } from "../lib/api";
+import { api, errorMessage, highlight, type SearchHit } from "../lib/api";
 import { folderPath } from "../lib/noteTree";
 import type { FolderItem } from "../types";
 
@@ -35,7 +35,7 @@ async function run(q: string) {
     hits.value = result;
     activeIndex.value = 0;
   } catch (e) {
-    if (current === request) error.value = e instanceof ApiError ? e.message : String(e);
+    if (current === request) error.value = errorMessage(e);
   } finally {
     if (current === request) loading.value = false;
   }

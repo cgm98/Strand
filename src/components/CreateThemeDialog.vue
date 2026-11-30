@@ -20,7 +20,7 @@ import {
 } from "../lib/customTheme";
 import { useAppearance } from "../composables/useAppearance";
 import { useToast } from "../composables/useToast";
-import { ApiError } from "../lib/api";
+import { errorMessage } from "../lib/api";
 
 const emit = defineEmits<{ (e: "close"): void }>();
 const appearance = useAppearance();
@@ -64,7 +64,7 @@ function regenerateDark() {
 // pero sí deben bloquear el guardado para no escribir un CSS roto.
 const allValid = computed(() => [...Object.values(light), ...Object.values(dark)].every(isValidHex));
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
+const message = errorMessage;
 
 async function save() {
   const trimmed = name.value.trim();

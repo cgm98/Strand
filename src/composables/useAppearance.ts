@@ -10,7 +10,7 @@
 // - Al volver a la ventana se releen los archivos: editar el CSS en otro
 //   programa se ve sin reiniciar.
 import { reactive, readonly } from "vue";
-import { api, ApiError, type AppearanceSettings, type ColorScheme, type CssKind } from "../lib/api";
+import { api, errorMessage, type AppearanceSettings, type ColorScheme, type CssKind } from "../lib/api";
 import { builtinThemes } from "../themes";
 
 /** Misma clave que lee el script de index.html. */
@@ -73,7 +73,7 @@ async function apply() {
   applyScheme();
   const request = ++applying;
   const errors: Record<string, string> = {};
-  const fail = (id: string, e: unknown) => (errors[id] = e instanceof ApiError ? e.message : String(e));
+  const fail = (id: string, e: unknown) => (errors[id] = errorMessage(e));
   const wanted: Array<{ id: string; load: () => Promise<string | null> }> = [];
   const theme = state.settings.theme;
   if (theme) wanted.push({ id: theme, load: () => themeCss(theme) });

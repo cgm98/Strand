@@ -16,7 +16,7 @@ import TagsDialog from "./components/TagsDialog.vue";
 import PreferencesDialog from "./components/PreferencesDialog.vue";
 import Modal from "./components/Modal.vue";
 import ContextMenu from "./components/ContextMenu.vue";
-import { api, ApiError, type Note } from "./lib/api";
+import { api, ApiError, errorMessage, type Note } from "./lib/api";
 import { parseFrontmatter } from "./lib/frontmatter";
 import { useNotesStore } from "./stores/notes";
 import { useSaveCoordinator } from "./composables/useSaveCoordinator";
@@ -32,7 +32,7 @@ const toast = useToast();
 const { pending: confirmRequest, confirm, answer } = useConfirm();
 const contextMenu = useContextMenu();
 const preferences = usePreferences();
-const message = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
+const message = errorMessage;
 
 const tabs = ref<TabItem[]>([]);
 const activeTabId = ref<string | null>(null);

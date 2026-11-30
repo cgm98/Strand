@@ -23,6 +23,13 @@ function isAppErrorPayload(e: unknown): e is { code: ErrorCode; message: string 
   return typeof e === "object" && e !== null && "code" in e && "message" in e;
 }
 
+/** Mensaje mostrable para cualquier error atrapado (`ApiError`, `Error` nativo, o cualquier otra cosa). */
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
 async function invoke<T>(cmd: string, args?: Parameters<typeof rawInvoke>[1]): Promise<T> {
   try {
     return await rawInvoke<T>(cmd, args);
@@ -83,7 +90,10 @@ export interface CreateNote {
   folderId?: string | null;
 }
 
-/** `expectedVersion` debe ser la `version` de la última respuesta; si no, `CONFLICT`. */
+/**
+ * `title`/`body` omitidos => se dejan sin cambios en el backend.
+ * `expectedVersion` debe ser la `version` de la última respuesta; si no coincide, falla con `CONFLICT`.
+ */
 export interface UpdateNote {
   title?: string;
   body?: string;
@@ -200,6 +210,7 @@ export const api = {
   getAppearance: () => invoke<AppearanceState>("get_appearance"),
   readAppearanceCss: (kind: CssKind, name: string) => invoke<string>("read_appearance_css", { kind, name }),
   setAppearance: (settings: AppearanceSettings) => invoke<void>("set_appearance", { settings }),
+  /** Devuelve el id del tema creado, usable como `AppearanceSettings.theme` (forma `user:<name>`). */
   createUserTheme: (name: string, css: string) => invoke<string>("create_user_theme", { name, css }),
   openAppearanceFolder: (kind: CssKind) => invoke<void>("open_appearance_folder", { kind }),
 

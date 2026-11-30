@@ -1,7 +1,7 @@
 // Imágenes en Markdown: leer y escribir `![alt](src "título")`, resolver su URL
 // y subir archivos como adjuntos. Lo usan el editor, el contenedor de imagen y
 // la vista de lectura.
-import { api, ApiError, attachmentRef, attachmentUrl } from "./api";
+import { api, attachmentRef, attachmentUrl, errorMessage } from "./api";
 
 export interface ImageRef {
   alt: string;
@@ -55,7 +55,7 @@ export async function uploadImages(files: File[], onError: (text: string) => voi
       const name = await api.saveAttachment(new Uint8Array(await file.arrayBuffer()));
       refs.push({ alt: altFromFileName(file.name), src: attachmentRef(name) });
     } catch (e) {
-      onError(`No se pudo guardar «${file.name}»: ${e instanceof ApiError ? e.message : String(e)}`);
+      onError(`No se pudo guardar «${file.name}»: ${errorMessage(e)}`);
     }
   }
   return refs;

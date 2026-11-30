@@ -3,7 +3,7 @@
 // Restaurar es seguro; purgar y vaciar piden confirmación porque no se deshacen.
 import { onMounted, ref } from "vue";
 import Modal from "./Modal.vue";
-import { api, ApiError, type TrashContents } from "../lib/api";
+import { api, errorMessage, type TrashContents } from "../lib/api";
 import { useConfirm } from "../composables/useConfirm";
 import { useToast } from "../composables/useToast";
 
@@ -21,7 +21,7 @@ async function load() {
   try {
     trash.value = await api.listTrash();
   } catch (e) {
-    toast.error(e instanceof ApiError ? e.message : String(e));
+    toast.error(errorMessage(e));
   } finally {
     loading.value = false;
   }
@@ -35,7 +35,7 @@ async function act(fn: () => Promise<unknown>, done: string) {
     emit("changed");
     await load();
   } catch (e) {
-    toast.error(e instanceof ApiError ? e.message : String(e));
+    toast.error(errorMessage(e));
   } finally {
     busy.value = false;
   }
@@ -52,7 +52,7 @@ async function restoreBatch(id: string, name: string) {
     emit("changed");
     await load();
   } catch (e) {
-    toast.error(e instanceof ApiError ? e.message : String(e));
+    toast.error(errorMessage(e));
   } finally {
     busy.value = false;
   }

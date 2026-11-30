@@ -2,7 +2,7 @@
 // Portado de cogni-vault. Cambio: usa los comandos IPC y el diálogo común.
 import { onMounted, ref } from "vue";
 import Modal from "./Modal.vue";
-import { api, ApiError, type Note, type NoteVersion, type NoteVersionSummary } from "../lib/api";
+import { api, errorMessage, type Note, type NoteVersion, type NoteVersionSummary } from "../lib/api";
 import { useNotesStore } from "../stores/notes";
 
 const props = defineProps<{ noteId: string }>();
@@ -16,7 +16,7 @@ const busy = ref(false);
 const error = ref("");
 const confirmRestore = ref(false);
 
-const message = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
+const message = errorMessage;
 const when = (iso: string) => new Date(iso).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
 
 async function load() {
