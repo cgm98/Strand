@@ -7,7 +7,7 @@ on:
 
 jobs:
   security:
-    name: Seguridad (cargo-audit + cargo-deny)
+    name: Seguridad (cargo-audit + cargo-deny + bun audit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +25,20 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: src-tauri/Cargo.toml
+
+      - name: Instalar Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Instalar dependencias (para auditar el lockfile)
+        run: bun install --frozen-lockfile
+
+      # audit-level=high: hoy hay 1 hallazgo "low" (katex, prototype pollution
+      # vía trust bypass) que no se puede resolver sin esperar a que mermaid
+      # suba su propio rango de katex (nos fija a ^0.16.47 internamente).
+      # Bajo riesgo real: la app es local, de un solo usuario, sin input de
+      # Markdown remoto/no confiable. Revisar con `bun audit` sin este flag.
+      - name: bun audit (vulnerabilidades conocidas en dependencias JS)
+        run: bun audit --audit-level=high
 
   backend:
     name: Backend (Rust)
