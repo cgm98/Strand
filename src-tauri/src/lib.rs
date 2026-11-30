@@ -3,6 +3,7 @@ mod attachments;
 mod commands;
 pub mod db;
 pub mod error;
+mod mcp_clients;
 pub mod models;
 pub mod repo;
 mod util;
@@ -78,6 +79,9 @@ pub fn run() {
             commands::set_appearance,
             commands::create_user_theme,
             commands::open_appearance_folder,
+            commands::list_mcp_clients,
+            commands::connect_mcp_client,
+            commands::disconnect_mcp_client,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

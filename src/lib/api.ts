@@ -183,6 +183,14 @@ export interface OrphanReport {
   removed: string[];
 }
 
+export interface McpClientStatus {
+  id: string;
+  name: string;
+  /** Mejor señal posible sin ejecutar nada: puede dar falso negativo. */
+  installed: boolean;
+  connected: boolean;
+}
+
 /**
  * En trozos para no reventar el límite de argumentos de `String.fromCharCode`
  * (pasarle un Uint8Array de varios MB de una sola vez falla con "Maximum call
@@ -278,6 +286,11 @@ export const api = {
   importVault: (srcPath: string) => invoke<ImportReport>("import_vault", { srcPath }),
   importCogniVaultDb: (dbPath: string, uploadsDir: string | null = null) => invoke<ImportReport>("import_cogni_vault_db", { dbPath, uploadsDir }),
   pruneOrphanAttachments: () => invoke<OrphanReport>("prune_orphan_attachments"),
+
+  // Conectar con IA (servidor MCP local)
+  listMcpClients: () => invoke<McpClientStatus[]>("list_mcp_clients"),
+  connectMcpClient: (client: string) => invoke<McpClientStatus>("connect_mcp_client", { client }),
+  disconnectMcpClient: (client: string) => invoke<McpClientStatus>("disconnect_mcp_client", { client }),
 };
 
 // ---------- Helpers ----------

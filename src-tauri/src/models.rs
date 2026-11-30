@@ -188,3 +188,12 @@ pub struct AppInfo {
     pub data_dir: String,
     pub db_path: String,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpClientStatus {
+    pub id: String,
+    pub name: String,
+    pub installed: bool,
+    pub connected: bool,
+}

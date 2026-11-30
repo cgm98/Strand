@@ -88,7 +88,9 @@ cd src-tauri
 cargo build --release --bin strand-mcp
 ```
 
-Then point your MCP client at the compiled binary, e.g. in Claude Code's `.mcp.json` or Claude Desktop's config:
+Then open **Preferencias → Conectar con IA** inside Strand: it detects Claude Desktop, Claude Code, Codex CLI and Gemini CLI and can add/remove the `strand-mcp` entry in each one's own config file with one click (never by shelling out to their CLIs — it edits `claude_desktop_config.json` / `~/.claude.json` / `~/.codex/config.toml` / `~/.gemini/settings.json` directly, touching only the `strand` key).
+
+This only works for a from-source build today (it looks for `strand-mcp` next to the running `strand` executable, which isn't true yet for a packaged `.deb`/AppImage/Flatpak release — that needs `strand-mcp` bundled as a Tauri sidecar, not done yet). For a packaged build, or a client not listed above, add the entry yourself:
 
 ```json
 {

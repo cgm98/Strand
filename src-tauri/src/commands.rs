@@ -12,9 +12,10 @@ use rusqlite::Connection;
 use tauri::{AppHandle, State};
 
 use crate::error::{AppError, AppResult};
+use crate::mcp_clients::McpClient;
 use crate::models::*;
 use crate::repo::{folders, notes, search, tags, trash};
-use crate::{appearance, attachments, vault};
+use crate::{appearance, attachments, mcp_clients, vault};
 
 pub struct AppState {
     pub db: Arc<Mutex<Connection>>,
@@ -322,4 +323,34 @@ pub async fn open_appearance_folder(app: AppHandle, state: State<'_, AppState>, 
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| AppError::Internal(format!("No se pudo abrir la carpeta: {e}")))
+}
+
+// ---------- Conectar con IA (servidor MCP) ----------
+
+fn mcp_status(client: McpClient) -> McpClientStatus {
+    let path = client.config_path();
+    let connected = path.as_deref().is_some_and(|p| mcp_clients::is_connected(client, p));
+    McpClientStatus { id: client.id().into(), name: client.display_name().into(), installed: mcp_clients::is_installed(client, path.as_deref()), connected }
+}
+
+#[tauri::command]
+pub async fn list_mcp_clients() -> AppResult<Vec<McpClientStatus>> {
+    Ok(McpClient::ALL.into_iter().map(mcp_status).collect())
+}
+
+#[tauri::command]
+pub async fn connect_mcp_client(client: String) -> AppResult<McpClientStatus> {
+    let client = McpClient::from_id(&client)?;
+    let binary = mcp_clients::strand_mcp_binary_path()?;
+    let path = client.config_path().ok_or_else(|| AppError::validation("No se pudo resolver la carpeta de configuración de este cliente"))?;
+    mcp_clients::connect(client, &path, &binary.to_string_lossy())?;
+    Ok(mcp_status(client))
+}
+
+#[tauri::command]
+pub async fn disconnect_mcp_client(client: String) -> AppResult<McpClientStatus> {
+    let client = McpClient::from_id(&client)?;
+    let path = client.config_path().ok_or_else(|| AppError::validation("No se pudo resolver la carpeta de configuración de este cliente"))?;
+    mcp_clients::disconnect(client, &path)?;
+    Ok(mcp_status(client))
 }
