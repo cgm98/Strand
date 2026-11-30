@@ -5,6 +5,10 @@ description = "Notas Markdown locales, sin nube"
 authors = ["Christian Matamoros"]
 edition = "2024"
 license = "MIT"
+# Sin esto, `cargo run` (que usa `tauri dev`) queda ambiguo entre `strand` y
+# `strand-mcp` y falla. `strand` es el binario de la app; `strand-mcp` se
+# corre siempre explícito (`cargo run --bin strand-mcp`), nunca por defecto.
+default-run = "strand"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
