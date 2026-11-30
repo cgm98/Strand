@@ -80,6 +80,7 @@ pub fn run() {
             commands::create_user_theme,
             commands::open_appearance_folder,
             commands::list_mcp_clients,
+            commands::ask_ai,
             commands::connect_mcp_client,
             commands::disconnect_mcp_client,
         ])

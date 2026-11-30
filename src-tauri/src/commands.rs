@@ -339,6 +339,33 @@ pub async fn list_mcp_clients() -> AppResult<Vec<McpClientStatus>> {
 }
 
 #[tauri::command]
+pub async fn ask_ai(client: String, prompt: String) -> AppResult<String> {
+    if prompt.trim().is_empty() || prompt.len() > 100_000 {
+        return Err(AppError::validation("La solicitud está vacía o es demasiado larga"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut cmd = match client.as_str() {
+            "codex" => { let mut c = Command::new("codex"); c.args(["exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"]); c }
+            "claude-code" => { let mut c = Command::new("claude"); c.args(["-p", "--tools", ""]); c }
+            "gemini" => { let mut c = Command::new("gemini"); c.args(["-p", "Responde a la solicitud recibida por entrada estándar."]); c }
+            _ => return Err(AppError::validation("Selecciona Codex CLI, Claude Code o Gemini CLI")),
+        };
+        cmd.current_dir(std::env::temp_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| AppError::Internal(format!("No se pudo iniciar el cliente de IA: {e}")))?;
+        child.stdin.take().ok_or_else(|| AppError::Internal("No se pudo enviar la solicitud".into()))?.write_all(prompt.as_bytes())?;
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(AppError::Internal(format!("El cliente de IA falló: {}", String::from_utf8_lossy(&output.stderr).trim())));
+        }
+        let response = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if response.is_empty() { return Err(AppError::Internal("El cliente de IA no devolvió una respuesta".into())); }
+        Ok(response)
+    }).await.map_err(|e| AppError::Internal(format!("Error ejecutando IA: {e}")))?
+}
+
+#[tauri::command]
 pub async fn connect_mcp_client(client: String) -> AppResult<McpClientStatus> {
     let client = McpClient::from_id(&client)?;
     let binary = mcp_clients::strand_mcp_binary_path()?;

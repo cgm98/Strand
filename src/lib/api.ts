@@ -289,6 +289,7 @@ export const api = {
 
   // Conectar con IA (servidor MCP local)
   listMcpClients: () => invoke<McpClientStatus[]>("list_mcp_clients"),
+  askAi: (client: string, prompt: string) => invoke<string>("ask_ai", { client, prompt }),
   connectMcpClient: (client: string) => invoke<McpClientStatus>("connect_mcp_client", { client }),
   disconnectMcpClient: (client: string) => invoke<McpClientStatus>("disconnect_mcp_client", { client }),
 };

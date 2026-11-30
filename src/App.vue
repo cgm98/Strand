@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Shell de la app. Portado de cogni-vault (views/NotesView/Index.vue) sin
-// cerebros, facetas, copiloto ni inspector epistémico. Coordina pestañas,
+// cerebros, facetas ni inspector epistémico. Coordina pestañas y el copiloto
+// de estudio, además de
 // autoguardado con control de versión, atajos y diálogos.
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronDown, PanelLeft, Search } from "lucide-vue-next";
+import { ChevronDown, PanelLeft, Search, Sparkles } from "lucide-vue-next";
 import Sidebar from "./components/Sidebar.vue";
 import MarkdownEditor from "./components/editor/MarkdownEditor.vue";
 import CommandPalette, { type PaletteAction } from "./components/CommandPalette.vue";
@@ -14,6 +15,7 @@ import VaultDialog from "./components/VaultDialog.vue";
 import AppearanceDialog from "./components/AppearanceDialog.vue";
 import TagsDialog from "./components/TagsDialog.vue";
 import PreferencesDialog from "./components/PreferencesDialog.vue";
+import AiCopilot from "./components/AiCopilot.vue";
 import Modal from "./components/Modal.vue";
 import ContextMenu from "./components/ContextMenu.vue";
 import { api, ApiError, errorMessage, type Note } from "./lib/api";
@@ -39,6 +41,7 @@ const activeTabId = ref<string | null>(null);
 const activeFileId = ref<string | null>(null);
 const showSidebar = ref(window.matchMedia("(min-width: 760px)").matches);
 const creatingNote = ref(false);
+const showAiCopilot = ref(false);
 const dialog = ref<"" | "palette" | "search" | "trash" | "vault" | "appearance" | "tags" | "preferences">("");
 const sidebar = ref<InstanceType<typeof Sidebar>>();
 
@@ -70,6 +73,20 @@ function updateTitle(id: string, title: string) {
   if (!note) return;
   note.title = title;
   scheduleSave(id);
+}
+
+function createAiNote(title: string, body: string) {
+  void createFile(null, title, body);
+  showAiCopilot.value = false;
+}
+
+function insertAiResponse(text: string) {
+  if (!activeFileId.value) return;
+  const note = store.notes[activeFileId.value];
+  if (!note) return;
+  updateContent(note.id, note.body + text);
+  showAiCopilot.value = false;
+  toast.success("Aporte de IA insertado; revísalo antes de guardar");
 }
 
 async function resolveConflict(id: string, action: "reload" | "overwrite") {
@@ -305,6 +322,7 @@ function openMoreMenu(event: MouseEvent) {
 // ---------- Paleta y atajos ----------
 const paletteActions: PaletteAction[] = [
   { id: "new", label: "Nueva nota", hint: "Ctrl+N" },
+  { id: "ai", label: "Copiloto de estudio: crear, revisar o expandir" },
   { id: "daily", label: "Nota diaria de hoy" },
   { id: "search", label: "Buscar en el contenido", hint: "Ctrl+K" },
   { id: "trash", label: "Abrir la papelera" },
@@ -317,6 +335,7 @@ const paletteActions: PaletteAction[] = [
 
 function runAction(id: string) {
   if (id === "new") void createFile();
+  else if (id === "ai") showAiCopilot.value = true;
   else if (id === "daily") void createDailyNote();
   else if (id === "search") dialog.value = "search";
   else if (id === "trash") dialog.value = "trash";
@@ -451,6 +470,9 @@ const noteCount = computed(() => store.summaries.length);
       </span>
       <span class="app-count">{{ noteCount }} notas</span>
       <div class="app-actions">
+        <button type="button" class="header-btn ai-header-btn" title="Abrir copiloto de estudio" @click="showAiCopilot = true">
+          <Sparkles :size="14" aria-hidden="true" /><span>Copiloto IA</span>
+        </button>
         <button type="button" class="header-btn" title="Abrir nota o acción (Ctrl+P)" @click="dialog = 'palette'"><span>Ir a…</span><kbd>Ctrl P</kbd></button>
         <button type="button" class="header-btn" title="Buscar en el contenido (Ctrl+K)" @click="dialog = 'search'">
           <Search :size="14" aria-hidden="true" /><span>Buscar</span><kbd>Ctrl K</kbd>
@@ -525,6 +547,15 @@ const noteCount = computed(() => store.summaries.length);
     <TrashDialog v-if="dialog === 'trash'" @close="dialog = ''" @changed="reloadAll" />
     <TagsDialog v-if="dialog === 'tags'" @close="dialog = ''" @select-file="openFile" />
     <PreferencesDialog v-if="dialog === 'preferences'" @close="dialog = ''" />
+    <AiCopilot
+      v-if="showAiCopilot"
+      :note="activeFileId ? store.notes[activeFileId] : undefined"
+      :note-count="noteCount"
+      @close="showAiCopilot = false"
+      @create-note="createAiNote"
+      @insert="insertAiResponse"
+      @notify="(type, text) => toast.show(text, type)"
+    />
     <VaultDialog v-if="dialog === 'vault'" @close="dialog = ''" @changed="reloadAll" />
     <AppearanceDialog v-if="dialog === 'appearance'" @close="dialog = ''" />
 
@@ -602,6 +633,9 @@ const noteCount = computed(() => store.summaries.length);
 }
 .header-btn:hover {
   color: var(--fg);
+}
+.ai-header-btn {
+  color: var(--primary);
 }
 .load-error {
   display: flex;
