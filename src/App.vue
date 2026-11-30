@@ -4,7 +4,7 @@
 // autoguardado con control de versión, atajos y diálogos.
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Archive, PanelLeft, Palette, Search, Settings, Tag, Trash2 } from "lucide-vue-next";
+import { ChevronDown, PanelLeft, Search } from "lucide-vue-next";
 import Sidebar from "./components/Sidebar.vue";
 import MarkdownEditor from "./components/editor/MarkdownEditor.vue";
 import CommandPalette, { type PaletteAction } from "./components/CommandPalette.vue";
@@ -22,7 +22,7 @@ import { useNotesStore } from "./stores/notes";
 import { useSaveCoordinator } from "./composables/useSaveCoordinator";
 import { useToast } from "./composables/useToast";
 import { useConfirm } from "./composables/useConfirm";
-import { useContextMenu } from "./composables/useContextMenu";
+import { useContextMenu, type MenuEntry } from "./composables/useContextMenu";
 import { useAppearance } from "./composables/useAppearance";
 import { usePreferences } from "./composables/usePreferences";
 import type { TabItem } from "./types";
@@ -285,6 +285,23 @@ async function deleteFolder(id: string) {
   }
 }
 
+// ---------- Menú «Más» ----------
+function moreMenu(): MenuEntry[] {
+  return [
+    { label: "Papelera", action: () => (dialog.value = "trash") },
+    { label: "Etiquetas", action: () => (dialog.value = "tags") },
+    { label: "Copia de seguridad", action: () => (dialog.value = "vault") },
+    "separator",
+    { label: "Apariencia", action: () => (dialog.value = "appearance") },
+    { label: "Preferencias", action: () => (dialog.value = "preferences") },
+  ];
+}
+
+function openMoreMenu(event: MouseEvent) {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  contextMenu.openAt(rect.right - 220, rect.bottom + 4, moreMenu());
+}
+
 // ---------- Paleta y atajos ----------
 const paletteActions: PaletteAction[] = [
   { id: "new", label: "Nueva nota", hint: "Ctrl+N" },
@@ -438,20 +455,8 @@ const noteCount = computed(() => store.summaries.length);
         <button type="button" class="header-btn" title="Buscar en el contenido (Ctrl+K)" @click="dialog = 'search'">
           <Search :size="14" aria-hidden="true" /><span>Buscar</span><kbd>Ctrl K</kbd>
         </button>
-        <button type="button" class="icon-btn" aria-label="Papelera" title="Papelera" @click="dialog = 'trash'">
-          <Trash2 :size="16" aria-hidden="true" />
-        </button>
-        <button type="button" class="icon-btn" aria-label="Etiquetas" title="Etiquetas" @click="dialog = 'tags'">
-          <Tag :size="16" aria-hidden="true" />
-        </button>
-        <button type="button" class="icon-btn" aria-label="Apariencia" title="Apariencia: temas y fragmentos CSS" @click="dialog = 'appearance'">
-          <Palette :size="16" aria-hidden="true" />
-        </button>
-        <button type="button" class="icon-btn" aria-label="Preferencias" title="Preferencias" @click="dialog = 'preferences'">
-          <Settings :size="16" aria-hidden="true" />
-        </button>
-        <button type="button" class="icon-btn" aria-label="Copia de seguridad" title="Copia de seguridad" @click="dialog = 'vault'">
-          <Archive :size="16" aria-hidden="true" />
+        <button type="button" class="header-btn" aria-haspopup="menu" title="Más opciones" @click="openMoreMenu">
+          <span>Más</span><ChevronDown :size="14" aria-hidden="true" />
         </button>
       </div>
     </header>
