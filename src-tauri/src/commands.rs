@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use rusqlite::Connection;
 use tauri::{AppHandle, State};
 
@@ -230,14 +231,23 @@ pub async fn empty_trash(state: State<'_, AppState>) -> AppResult<()> {
 
 // ---------- Adjuntos ----------
 
-/// Cuerpo binario crudo (Uint8Array desde el frontend), sin pasar por JSON.
+/// `bytes_base64`: la imagen codificada en base64 desde el frontend.
+///
+/// No se usa el body binario crudo de Tauri (`tauri::ipc::Request` /
+/// `InvokeBody::Raw`) porque en Windows el puente de WebView2 hace el IPC
+/// por `postMessage`, que solo transmite datos serializables a JSON — no hay
+/// forma de que el body llegue como `Raw` ahí, a diferencia de Linux/macOS
+/// (WebKitGTK/WKWebView), que sí pasan por un request tipo HTTP con
+/// `Content-Type` real. base64 como `String` es un argumento JSON normal:
+/// funciona igual en las tres plataformas.
+///
 /// Devuelve el nombre; en la nota se referencia como `attachments/<nombre>`.
 #[tauri::command]
-pub async fn save_attachment(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> AppResult<String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(AppError::validation("Se esperaba el contenido binario de la imagen"));
-    };
-    attachments::save(&state.attachments_dir, bytes)
+pub async fn save_attachment(state: State<'_, AppState>, bytes_base64: String) -> AppResult<String> {
+    let bytes = BASE64
+        .decode(bytes_base64)
+        .map_err(|_| AppError::validation("No se pudo decodificar la imagen"))?;
+    attachments::save(&state.attachments_dir, &bytes)
 }
 
 /// Borra los archivos de `attachments/` que ninguna nota (viva, en la

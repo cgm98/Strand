@@ -183,6 +183,18 @@ export interface OrphanReport {
   removed: string[];
 }
 
+/**
+ * En trozos para no reventar el límite de argumentos de `String.fromCharCode`
+ * (pasarle un Uint8Array de varios MB de una sola vez falla con "Maximum call
+ * stack size exceeded").
+ */
+function bytesToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  return btoa(binary);
+}
+
 // ---------- Comandos ----------
 
 export type CssKind = "theme" | "snippet";
@@ -256,8 +268,10 @@ export const api = {
   purgeTrashBatch: (batchId: string) => invoke<void>("purge_trash_batch", { batchId }),
   emptyTrash: () => invoke<void>("empty_trash"),
 
-  // Adjuntos: cuerpo binario crudo, sin JSON. Devuelve el nombre del archivo.
-  saveAttachment: (bytes: Uint8Array) => invoke<string>("save_attachment", bytes),
+  // Adjuntos: se manda en base64 (no el body binario crudo de Tauri, que en
+  // Windows/WebView2 no funciona — ver comentario en commands.rs). Devuelve
+  // el nombre del archivo.
+  saveAttachment: (bytes: Uint8Array) => invoke<string>("save_attachment", { bytesBase64: bytesToBase64(bytes) }),
 
   // Vault
   exportVault: (destPath: string, includeTrash = false) => invoke<ExportReport>("export_vault", { destPath, includeTrash }),
