@@ -5,11 +5,23 @@
 // También la usa MermaidRenderer.vue (slot «extra» para «Ampliar»): antes tenía
 // su propia barra con el mismo marcado y el mismo CSS copiado a mano.
 import { onBeforeUnmount, ref } from "vue";
+import hljs from "highlight.js/lib/common";
 import { useToast } from "../../composables/useToast";
-import { Check, Copy, Pencil, Trash2 } from "lucide-vue-next";
+import { Check, Copy, Pencil, Trash2, WrapText, ListOrdered, ChevronDown, ChevronRight } from "lucide-vue-next";
 
-const props = defineProps<{ label?: string; copyText: string; copyTitle?: string; editTitle?: string; removeTitle?: string }>();
-const emit = defineEmits<{ (e: "edit"): void; (e: "remove"): void }>();
+const props = defineProps<{ codeBlock?: boolean; label?: string; copyText: string; copyTitle?: string; editTitle?: string; removeTitle?: string }>();
+const emit = defineEmits<{
+  (e: "language", value: string): void;
+  (e: "numbers", value: boolean): void;
+  (e: "wrap", value: boolean): void;
+  (e: "collapse", value: boolean): void;
+  (e: "edit"): void;
+  (e: "remove"): void;
+}>();
+const languages = hljs.listLanguages().sort();
+const numbers = ref(false);
+const wrap = ref(false);
+const collapsed = ref(false);
 const copied = ref(false);
 let timer: ReturnType<typeof setTimeout>;
 onBeforeUnmount(() => clearTimeout(timer));
@@ -30,9 +42,58 @@ async function copy() {
 
 <template>
   <div class="cm-block-header" role="toolbar" aria-label="Acciones del bloque">
-    <span v-if="label" class="cm-block-label">{{ label }}</span>
+    <button
+      v-if="codeBlock"
+      type="button"
+      :aria-expanded="!collapsed"
+      :title="collapsed ? 'Mostrar código' : 'Plegar código'"
+      @click="
+        collapsed = !collapsed;
+        emit('collapse', collapsed);
+      "
+    >
+      <component :is="collapsed ? ChevronRight : ChevronDown" :size="15" />
+    </button>
+    <select
+      v-if="codeBlock && label !== undefined"
+      class="cm-language"
+      aria-label="Lenguaje del código"
+      :value="label"
+      @change="emit('language', ($event.target as HTMLSelectElement).value)"
+    >
+      <option value="">Texto plano</option>
+      <option v-if="label && !languages.includes(label)" :value="label">{{ label }}</option>
+      <option v-for="name in languages" :key="name" :value="name">{{ name }}</option>
+    </select>
+    <span v-else-if="label" class="cm-block-label">{{ label }}</span>
     <span class="cm-block-spacer"></span>
     <slot name="extra" />
+    <button
+      v-if="codeBlock"
+      type="button"
+      title="Numerar líneas"
+      aria-label="Numerar líneas"
+      :aria-pressed="numbers"
+      @click="
+        numbers = !numbers;
+        emit('numbers', numbers);
+      "
+    >
+      <ListOrdered :size="15" />
+    </button>
+    <button
+      v-if="codeBlock"
+      type="button"
+      title="Ajustar líneas"
+      aria-label="Ajustar líneas"
+      :aria-pressed="wrap"
+      @click="
+        wrap = !wrap;
+        emit('wrap', wrap);
+      "
+    >
+      <WrapText :size="15" />
+    </button>
     <button type="button" :aria-label="copied ? 'Copiado' : (copyTitle ?? 'Copiar')" :title="copied ? 'Copiado' : (copyTitle ?? 'Copiar')" @click="copy">
       <Check v-if="copied" :size="14" aria-hidden="true" />
       <Copy v-else :size="14" aria-hidden="true" />
@@ -52,6 +113,20 @@ async function copy() {
   align-items: center;
   gap: 2px;
   padding: 4px 6px;
+}
+.cm-language {
+  min-width: 0;
+  max-width: 12em;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  font: 12px var(--font-mono);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+}
+.cm-language:hover {
+  background: var(--surface-2);
 }
 .cm-block-label {
   font-size: 11px;

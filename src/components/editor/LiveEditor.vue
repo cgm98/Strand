@@ -7,23 +7,71 @@
 // - los enlaces renderizados se siguen con un clic (Ctrl+clic siempre);
 // - pegar o arrastrar imágenes las guarda como adjunto.
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { EditorState, Transaction, type TransactionSpec } from "@codemirror/state";
+import { EditorState, Transaction, type TransactionSpec, type StateEffect } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, placeholder, highlightActiveLine } from "@codemirror/view";
-import { history, historyKeymap, defaultKeymap, indentWithTab, undo, redo } from "@codemirror/commands";
+import { isolateHistory, history, historyKeymap, defaultKeymap, indentWithTab, undo, redo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
-import { syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/language";
+import { GripVertical, ArrowUp, ArrowDown, CopyPlus } from "lucide-vue-next";
+import { layoutSource } from "../../lib/layouts";
+import { footnoteChange } from "./footnotes";
+import { documentBlocks, selectedBlocks, blockChange } from "./blockActions";
+import { api } from "../../lib/api";
+import { callouts, readCallout } from "../../lib/callouts";
+import {
+  codeFolding,
+  foldEffect,
+  foldedRanges,
+  unfoldEffect,
+  foldGutter,
+  foldKeymap,
+  syntaxHighlighting,
+  HighlightStyle,
+  syntaxTree,
+} from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { tags } from "@lezer/highlight";
 import { autocompletion, completionKeymap, type Completion, type CompletionContext } from "@codemirror/autocomplete";
 import { GFM } from "@lezer/markdown";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Heading1, Heading2, Heading3, List, ListOrdered, ListChecks, Quote, Bold, FileText, Clipboard, Code, Copy, ExternalLink, ImagePlus, Italic, Link, Link2, Minus, Plus, Redo2, Repeat, Scissors, Sigma, SquareCode, SquareDashed, Strikethrough, Table2, Type, Undo2, Workflow } from "lucide-vue-next";
+import {
+  Heading1,
+  Heading2,
+  Heading3,
+  List,
+  ListOrdered,
+  ListChecks,
+  Quote,
+  Bold,
+  FileText,
+  Clipboard,
+  Code,
+  Copy,
+  ExternalLink,
+  ImagePlus,
+  Italic,
+  Link,
+  Link2,
+  Minus,
+  Plus,
+  Redo2,
+  Repeat,
+  Scissors,
+  Sigma,
+  SquareCode,
+  SquareDashed,
+  Strikethrough,
+  Table2,
+  Type,
+  Undo2,
+  Workflow,
+} from "lucide-vue-next";
 import { isImageFile, pickImageFiles, serializeImage, uploadImages } from "../../lib/images";
 import { liveDecorations, liveModeEffect, focusEffect } from "./liveDecorations";
 import { previewBlocks, selectionTouches } from "./liveDocument";
 import {
   copySelection,
   currentBlock,
+  insertBlock,
   insertLink,
   insertTemplate,
   insertWikiLink,
@@ -34,7 +82,9 @@ import {
   type BlockKind,
 } from "./editorCommands";
 import { useContextMenu, type MenuEntry } from "../../composables/useContextMenu";
-import type { FileItem } from "../../types";
+import { folderPath } from "../../lib/noteTree";
+import { plainHeading } from "../../lib/outline";
+import type { FileItem, FolderItem } from "../../types";
 import "katex/dist/katex.min.css";
 import "./document.css";
 import "./live-editor.css";
@@ -57,7 +107,9 @@ const props = defineProps<{
   fileId: string;
   content: string;
   sourceMode?: boolean;
+  typewriter?: boolean;
   files: FileItem[];
+  folders: FolderItem[];
   openFileIds: string[];
 }>();
 const emit = defineEmits<{
@@ -88,6 +140,13 @@ interface SlashCommand {
   run: (view: EditorView) => void;
 }
 const block = (kind: BlockKind) => (v: EditorView) => setBlock(v, kind);
+function columns(editor: EditorView) {
+  insertBlock(editor, layoutSource("columns", ["Primera columna", "Segunda columna"]) + "\n\n");
+}
+function footnote(editor: EditorView) {
+  editor.dispatch(footnoteChange(editor.state));
+  editor.focus();
+}
 const slashCommands: SlashCommand[] = [
   { label: "Texto", detail: "Párrafo normal", keywords: "texto parrafo p", run: block("paragraph") },
   { label: "Título 1", detail: "Encabezado grande", keywords: "titulo h1 encabezado", run: block("h1") },
@@ -97,6 +156,15 @@ const slashCommands: SlashCommand[] = [
   { label: "Lista numerada", detail: "1, 2, 3…", keywords: "lista numerada ol ordenada", run: block("ordered") },
   { label: "Tarea", detail: "Casilla para marcar", keywords: "tarea casilla todo checkbox", run: block("task") },
   { label: "Cita", detail: "Bloque de cita", keywords: "cita quote", run: block("quote") },
+  ...Object.entries(callouts).map(([kind, [label]]) => ({
+    label,
+    detail: "Aviso destacado",
+    keywords: "callout aviso " + kind + " " + normalize(label),
+    run: (editor: EditorView) => insertBlock(editor, "> [!" + kind.toUpperCase() + "]\n> "),
+  })),
+  { label: "Columnas", detail: "Dos columnas de Markdown", keywords: "columnas layout", run: columns },
+  { label: "Galería", detail: "Selecciona varias imágenes", keywords: "galeria imagenes fotos", run: () => void pickImages(true) },
+  { label: "Nota al pie", detail: "Referencia y definición", keywords: "pie footnote referencia", run: footnote },
   { label: "Imagen", detail: "Desde un archivo", keywords: "imagen foto img", run: () => void pickImages() },
   { label: "Tabla", detail: "Tabla editable", keywords: "tabla table", run: (v) => insertTemplate(v, "table") },
   { label: "Código", detail: "Bloque de código", keywords: "codigo code", run: (v) => insertTemplate(v, "code") },
@@ -105,7 +173,9 @@ const slashCommands: SlashCommand[] = [
   { label: "Separador", detail: "Línea horizontal", keywords: "separador linea hr divisor", run: (v) => insertTemplate(v, "rule") },
   { label: "Enlace a nota", detail: "[[Otra nota]]", keywords: "enlace nota wikilink", run: insertWikiLink },
 ];
-const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function normalize(s: string) {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
 
 function completions(context: CompletionContext) {
   const wiki = context.matchBefore(/\[\[[^\]\n]*/);
@@ -147,7 +217,7 @@ function completions(context: CompletionContext) {
 // ---------- Imágenes ----------
 
 /** Guarda las imágenes y las inserta, cada una en su propia línea, en `at` o en el cursor. */
-async function insertImages(files: File[], at?: number) {
+async function insertImages(files: File[], at?: number, gallery = false) {
   if (!view || !files.some(isImageFile)) return;
   uploading.value = true;
   const id = currentId;
@@ -155,6 +225,10 @@ async function insertImages(files: File[], at?: number) {
     const refs = await uploadImages(files, (text) => emit("notify", "error", text));
     // Si el usuario cambió de nota mientras se subía, no insertar en la otra.
     if (!view || currentId !== id || !refs.length) return;
+    if (gallery) {
+      insertBlock(view, layoutSource("gallery", refs.map(serializeImage)) + "\n\n");
+      return;
+    }
     const { state } = view;
     const nl = state.lineBreak;
     const pos = Math.min(at ?? state.selection.main.head, state.doc.length);
@@ -162,15 +236,21 @@ async function insertImages(files: File[], at?: number) {
     const before = state.sliceDoc(line.from, pos).trim() ? nl : "";
     const after = state.sliceDoc(pos, line.to).trim() ? nl : "";
     const insert = before + refs.map(serializeImage).join(nl) + after;
-    view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length - after.length }, scrollIntoView: true });
+    view.dispatch({
+      changes: { from: pos, insert },
+      selection: { anchor: pos + insert.slice(0, insert.length - after.length).replace(/\r\n/g, "\n").length },
+      scrollIntoView: true,
+    });
   } finally {
     uploading.value = false;
     view?.focus();
   }
 }
 
-async function pickImages() {
-  await insertImages(await pickImageFiles(true));
+async function pickImages(gallery = false) {
+  const id = currentId;
+  const files = await pickImageFiles(true);
+  if (currentId === id) await insertImages(files, undefined, gallery);
 }
 
 const hasImage = (list: FileList | undefined | null) => !!list && Array.from(list).some(isImageFile);
@@ -197,6 +277,15 @@ function linkAt(editor: EditorView, el: HTMLElement): { from: number; to: number
   return { from: node.from, to: node.to, url: urlEl!.dataset.externalLink };
 }
 
+function onLayoutLink(event: MouseEvent) {
+  const link = (event.target as HTMLElement).closest<HTMLAnchorElement>(".layout-card a");
+  if (!link) return;
+  event.preventDefault();
+  if (link.hash && link.getAttribute("href")?.startsWith("#") && !link.dataset.noteLink) {
+    const target = Array.from(link.closest(".layout-card")?.querySelectorAll("[id]") ?? []).find((el) => el.id === link.hash.slice(1));
+    target?.scrollIntoView({ block: "nearest" });
+  } else followLink({ note: link.dataset.noteLink, url: link.href });
+}
 function followLink(link: { note?: string; url?: string }) {
   if (link.note) return emit("wikiLinkClick", link.note);
   try {
@@ -228,7 +317,138 @@ function updateBubble() {
   });
 }
 
+const preview = ref<{ x: number; y: number; title: string; excerpt: string; path: string; tags: string[] }>();
+let previewTarget: HTMLElement | null = null;
+let previewTimer: ReturnType<typeof setTimeout>;
+function hidePreview() {
+  clearTimeout(previewTimer);
+  previewTarget = null;
+  preview.value = undefined;
+}
+function previewLink(element: HTMLElement | null) {
+  if (element === previewTarget) return;
+  hidePreview();
+  const target = element?.dataset.noteLink;
+  if (!element || !target) return;
+  previewTarget = element;
+  previewTimer = setTimeout(async () => {
+    try {
+      const note = await api.resolveLink(target);
+      if (element !== previewTarget) return;
+      let excerpt = "Esta nota aún no existe. Haz clic en el enlace para crearla.";
+      let tags: string[] = [];
+      let path = "";
+      if (note) {
+        path = folderPath(props.folders, note.folderId).join(" / ") || "Raíz";
+        const open = props.files.find((file) => file.id === note.id && props.openFileIds.includes(file.id));
+        const [body, labels] = await Promise.all([open ? open.content : api.getNote(note.id).then((full) => full.body), api.noteTags(note.id).catch(() => [])]);
+        tags = labels.map((tag) => tag.name);
+        const firstLines = body.slice(0, 600).replace(/^ {0,3}(?:#{1,6}|>)\s+/gm, "");
+        excerpt = plainHeading(firstLines).slice(0, 350) || "Nota vacía";
+      }
+      if (element !== previewTarget || !element.isConnected) return;
+      const box = element.getBoundingClientRect();
+      const x = Math.max(8, Math.min(box.left, window.innerWidth - 340));
+      const y = box.bottom + 208 < window.innerHeight ? box.bottom + 8 : Math.max(8, box.top - 208);
+      preview.value = { x, y, title: note?.title ?? target, excerpt, path, tags };
+    } catch {
+      if (previewTarget === element) hidePreview();
+    }
+  }, 380);
+}
+
+function blocksAt(editor: EditorView, pos: number) {
+  const { state } = editor;
+  const { blocks, index, group } = selectedBlocks(state, pos);
+  function apply(destination: number | "duplicate") {
+    if (state.doc !== editor.state.doc || !editor.dom.isConnected) return;
+    const spec = blockChange(state, blocks, index, destination);
+    if (spec) {
+      editor.dispatch(spec);
+      editor.focus();
+    }
+  }
+  return { blocks, index, apply, state, group };
+}
+
+function blockActions(editor: EditorView, pos: number): MenuEntry[] {
+  const { blocks, index, apply, group, state } = blocksAt(editor, pos);
+  if (index < 0) return [];
+  return [
+    ...(group.length
+      ? [
+          {
+            label: "Distribuir en columnas",
+            action: () => {
+              if (editor.state.doc !== state.doc) return;
+              const parts = group.map((block, i) => state.doc.sliceString(block.from, group[i + 1]?.from ?? block.to).replace(/\n+$/, ""));
+              if (parts.some((part) => /^\s*:::next\s*$/m.test(part))) return emit("notify", "error", "La selección ya contiene separadores de columna.");
+              editor.dispatch({
+                changes: { ...blocks[index], insert: layoutSource("columns", parts).split("\n").join(state.lineBreak) },
+                annotations: isolateHistory.of("full"),
+              });
+            },
+          },
+        ]
+      : []),
+    { label: group.length ? "Duplicar " + group.length + " bloques" : "Duplicar bloque", icon: CopyPlus, action: () => apply("duplicate") },
+    { label: group.length ? "Subir selección" : "Subir bloque", icon: ArrowUp, disabled: index === 0, action: () => apply(index - 1) },
+    { label: group.length ? "Bajar selección" : "Bajar bloque", icon: ArrowDown, disabled: index === blocks.length - 1, action: () => apply(index + 1) },
+  ];
+}
+
+let drag: ReturnType<typeof blocksAt> | undefined;
+const dropTop = ref<number>();
+let destination = -1;
+function startDrag(e: PointerEvent) {
+  if (!view || e.button !== 0) return;
+  const pos = view.state.doc.line(Math.min(plus.line, view.state.doc.lines)).from;
+  if (e.shiftKey) {
+    const blocks = documentBlocks(view.state);
+    const end = blocks.find((b) => pos >= b.from && pos <= b.to);
+    if (!end) return;
+    const startPos = view.state.selection.main.anchor;
+    const start = blocks.find((b) => startPos >= b.from && startPos <= b.to) ?? blocks.find((b) => b.from >= startPos) ?? end;
+    const backwards = start.from > end.from;
+    view.dispatch({ selection: { anchor: backwards ? start.to : start.from, head: backwards ? end.from : end.to } });
+    view.focus();
+    return;
+  }
+  drag = blocksAt(view, pos);
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+}
+function moveDrag(e: PointerEvent) {
+  if (!drag || !view || !wrapper.value || drag.index < 0 || drag.state.doc !== view.state.doc) return;
+  const bounds = wrapper.value.getBoundingClientRect();
+  const y = e.clientY - view.documentTop;
+  const { blocks, index } = drag;
+  let slot = 0;
+  let end = blocks.length;
+  while (slot < end) {
+    const mid = Math.floor((slot + end) / 2);
+    const block = blocks[mid];
+    const center = (view.lineBlockAt(block.from).top + view.lineBlockAt(block.to).bottom) / 2;
+    if (y < center) end = mid;
+    else slot = mid + 1;
+  }
+  destination = slot > index ? slot - 1 : slot;
+  const top = slot < blocks.length ? view.lineBlockAt(blocks[slot].from).top : view.lineBlockAt(blocks[slot - 1].to).bottom;
+  dropTop.value = destination === index ? undefined : view.documentTop + top - bounds.top;
+}
+function endDrag(e?: PointerEvent) {
+  const current = drag;
+  drag = undefined;
+  const moved = dropTop.value !== undefined;
+  dropTop.value = undefined;
+  if (!current || !e || !view || !wrapper.value || current.state.doc !== view.state.doc) return;
+  const bounds = wrapper.value.getBoundingClientRect();
+  if (e.clientX < bounds.left - 40 || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom) return;
+  if (moved) current.apply(destination);
+  else if (current.index >= 0) menu.openAt(e.clientX, e.clientY, blockActions(view, current.blocks[current.index].from));
+}
 function onMouseMove(e: MouseEvent) {
+  if (drag || (e.target as HTMLElement).closest(".line-plus")) return;
+  previewLink((e.target as HTMLElement).closest("[data-note-link]"));
   if (!view || !wrapper.value || props.sourceMode) return;
   const pos = view.posAtCoords({ x: Math.max(e.clientX, view.contentDOM.getBoundingClientRect().left + 4), y: e.clientY }, false);
   const line = view.state.doc.lineAt(pos);
@@ -286,20 +506,23 @@ function editorMenu(event: MouseEvent, editor: EditorView) {
     { label: "Cortar", icon: Scissors, shortcut: "Ctrl+X", disabled: !hasSel, action: () => copySelection(editor, true) },
     { label: "Copiar", icon: Copy, shortcut: "Ctrl+C", disabled: !hasSel, action: () => copySelection(editor) },
     {
-      label: "Pegar", icon: Clipboard,
+      label: "Pegar",
+      icon: Clipboard,
       shortcut: "Ctrl+V",
       action: async () => {
         if (!(await pasteText(editor))) emit("notify", "info", "El sistema no deja pegar desde el menú; usa Ctrl+V");
       },
     },
     {
-      label: "Seleccionar todo", icon: SquareDashed,
+      label: "Seleccionar todo",
+      icon: SquareDashed,
       shortcut: "Ctrl+A",
       action: () => (editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } }), editor.focus()),
     },
     "separator",
     {
-      label: "Formato", icon: Type,
+      label: "Formato",
+      icon: Type,
       children: [
         { label: "Negrita", icon: Bold, shortcut: "Ctrl+B", action: () => toggleWrap(editor, "**") },
         { label: "Cursiva", icon: Italic, shortcut: "Ctrl+I", action: () => toggleWrap(editor, "*") },
@@ -310,11 +533,16 @@ function editorMenu(event: MouseEvent, editor: EditorView) {
         { label: "Enlace a nota", icon: Link2, shortcut: "[[", action: () => insertWikiLink(editor) },
       ],
     },
+    ...blockActions(editor, editor.state.selection.main.head),
     { label: "Convertir en", icon: Repeat, children: blockItems(editor) },
     {
-      label: "Insertar", icon: Plus,
+      label: "Insertar",
+      icon: Plus,
       children: [
         { icon: ImagePlus, label: uploading.value ? "Subiendo imagen…" : "Imagen…", disabled: uploading.value, action: () => pickImages() },
+        { label: "Columnas", action: () => columns(editor) },
+        { label: "Galería", action: () => pickImages(true) },
+        { label: "Nota al pie", action: () => footnote(editor) },
         { label: "Tabla", icon: Table2, action: () => insertTemplate(editor, "table") },
         { label: "Bloque de código", icon: SquareCode, action: () => insertTemplate(editor, "code") },
         { label: "Fórmula", icon: Sigma, action: () => insertTemplate(editor, "math") },
@@ -333,7 +561,8 @@ function editorMenu(event: MouseEvent, editor: EditorView) {
 function openBlockMenu(event: MouseEvent) {
   if (!view) return;
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  menu.openAt(rect.left, rect.bottom + 4, blockItems(view));
+  const actions = blockActions(view, view.state.selection.main.head);
+  menu.openAt(rect.left, rect.bottom + 4, [...actions, "separator", ...blockItems(view)]);
 }
 
 // ---------- Salir de un bloque ----------
@@ -353,7 +582,7 @@ function lineAfterBlock(state: EditorState, lastNumber: number): TransactionSpec
   // escrito se uniría al párrafo de abajo.
   const needed = hasMore ? 3 : 2;
   if (blanks >= needed) return { selection: { anchor: doc.line(lastNumber + 2).from }, scrollIntoView: true };
-  return { changes: { from: last.to, insert: nl.repeat(needed - blanks) }, selection: { anchor: last.to + nl.length * 2 }, scrollIntoView: true };
+  return { changes: { from: last.to, insert: nl.repeat(needed - blanks) }, selection: { anchor: last.to + 2 }, scrollIntoView: true };
 }
 
 /** Última línea no vacía en o antes de `pos`. */
@@ -366,7 +595,7 @@ function lastFilledLine(state: EditorState, pos: number) {
 /** Si un bloque con widget termina en esa línea, la especificación para salir de él. */
 function exitBlockAt(state: EditorState, pos: number): TransactionSpec | null {
   const line = lastFilledLine(state, pos);
-  const ends = previewBlocks(state.sliceDoc()).some((b) => state.doc.lineAt(b.to).number === line.number);
+  const ends = previewBlocks(state.doc.toString()).some((b) => state.doc.lineAt(b.to).number === line.number);
   return ends ? lineAfterBlock(state, line.number) : null;
 }
 
@@ -409,7 +638,7 @@ function pasteAsCodeBlock(editor: EditorView, text: string) {
   const insert = `${before}\`\`\`${nl}${body}${nl}\`\`\`${after}`;
   editor.dispatch({
     changes: { from, to, insert },
-    selection: { anchor: from + insert.length - after.length },
+    selection: { anchor: from + insert.slice(0, insert.length - after.length).replace(/\r\n/g, "\n").length },
     userEvent: "input.paste",
     scrollIntoView: true,
   });
@@ -418,12 +647,27 @@ function pasteAsCodeBlock(editor: EditorView, text: string) {
 // ---------- Estado de CodeMirror ----------
 
 function createState(id: string, content: string) {
-  return EditorState.create({
+  const initial = EditorState.create({
     doc: content,
     extensions: [
       EditorState.lineSeparator.of(content.includes("\r\n") ? "\r\n" : "\n"),
       markdown({ extensions: [GFM] }),
       history(),
+      EditorState.phrases.of({ "Fold line": "Plegar", "Unfold line": "Desplegar" }),
+      codeFolding({
+        preparePlaceholder: (state, range) => state.doc.lineAt(range.to).number - state.doc.lineAt(range.from).number,
+        placeholderDOM(_view, expand, count) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "cm-foldPlaceholder";
+          button.textContent = count === 1 ? "1 línea" : count + " líneas";
+          button.title = "Desplegar";
+          button.onmousedown = (event) => event.preventDefault();
+          button.onclick = expand;
+          return button;
+        },
+      }),
+      foldGutter({ openText: "⌄", closedText: "›" }),
       drawSelection(),
       highlightActiveLine(),
       EditorView.lineWrapping,
@@ -443,6 +687,7 @@ function createState(id: string, content: string) {
         { key: "Mod-Alt-3", run: (v) => (setBlock(v, "h3"), true) },
         { key: "Mod-Alt-0", run: (v) => (setBlock(v, "paragraph"), true) },
         ...completionKeymap,
+        ...foldKeymap,
         ...markdownKeymap,
         ...defaultKeymap,
         ...historyKeymap,
@@ -450,6 +695,29 @@ function createState(id: string, content: string) {
       ]),
       EditorView.contentAttributes.of({ "aria-label": "Contenido de la nota", "aria-multiline": "true", spellcheck: "true", lang: "es" }),
       EditorView.updateListener.of((update) => {
+        if (update.docChanged || update.selectionSet) hidePreview();
+        if (
+          props.typewriter &&
+          !restoring &&
+          update.view.hasFocus &&
+          update.selectionSet &&
+          update.state.selection.main.empty &&
+          update.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("select.keyboard"))
+        ) {
+          update.view.requestMeasure({
+            key: scrollElement,
+            read(editor) {
+              const canvas = scrollElement();
+              const cursor = editor.coordsAtPos(editor.state.selection.main.head);
+              if (!canvas || !cursor) return 0;
+              const bounds = canvas.getBoundingClientRect();
+              return (cursor.top + cursor.bottom - bounds.top - bounds.bottom) / 2;
+            },
+            write(delta) {
+              if (Math.abs(delta) > 1) scrollElement()?.scrollBy(0, delta);
+            },
+          });
+        }
         if (update.docChanged && !restoring) emit("change", id, update.state.sliceDoc());
         if (update.selectionSet || update.docChanged || update.focusChanged || update.geometryChanged) updateBubble();
       }),
@@ -494,6 +762,18 @@ function createState(id: string, content: string) {
       }),
     ],
   });
+  if (props.sourceMode || !content.includes("]-")) return initial;
+  const folds: ReturnType<typeof foldEffect.of>[] = [];
+  syntaxTree(initial).iterate({
+    enter({ name, from, to }) {
+      if (name !== "Blockquote") return;
+      const first = initial.doc.lineAt(from);
+      if (first.to < to && readCallout(first.text.slice(from - first.from + 1))?.fold === "-") {
+        folds.push(foldEffect.of({ from: first.to, to }));
+      }
+    },
+  });
+  return folds.length ? initial.update({ effects: folds }).state : initial;
 }
 
 function scrollElement() {
@@ -510,6 +790,8 @@ function sync() {
   restoring = true;
   try {
     if (currentId !== props.fileId) {
+      endDrag();
+      hidePreview();
       remember();
       currentId = props.fileId;
       const cached = sessions.get(currentId);
@@ -526,13 +808,22 @@ function sync() {
       const head = Math.min(view.state.selection.main.head, props.content.length);
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: props.content }, selection: { anchor, head }, annotations: external });
     }
-    view.dispatch({ effects: [liveModeEffect.of(!props.sourceMode), focusEffect.of(view.hasFocus)] });
+    const effects: StateEffect<unknown>[] = [liveModeEffect.of(!props.sourceMode), focusEffect.of(view.hasFocus)];
+    if (props.sourceMode && view.state.field(liveDecorations).enabled) {
+      foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => {
+        effects.push(unfoldEffect.of({ from, to }));
+      });
+    }
+    view.dispatch({ effects });
   } finally {
     restoring = false;
   }
 }
 
-const onCanvasScroll = () => updateBubble();
+const onCanvasScroll = () => {
+  hidePreview();
+  updateBubble();
+};
 onMounted(() => {
   currentId = props.fileId;
   view = new EditorView({ state: createState(currentId, props.content), parent: host.value });
@@ -547,18 +838,34 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  hidePreview();
   cancelAnimationFrame(frame);
   scrollElement()?.removeEventListener("scroll", onCanvasScroll);
   view?.destroy();
   sessions.clear();
 });
 defineExpose({
+  properties(old: string, insert: string) {
+    if (!view) return;
+    const to = old.replace(/\r\n/g, "\n").length;
+    if (view.state.sliceDoc(0, to) !== old) return;
+    const length = insert.replace(/\r\n/g, "\n").length;
+    view.dispatch({
+      changes: { from: 0, to, insert },
+      selection: { anchor: Math.min(length + (old && insert ? 1 : 0), view.state.doc.length - to + length) },
+      annotations: isolateHistory.of("full"),
+    });
+  },
   focus: () => view?.focus(),
   /** Desplaza la vista para dejar `pos` arriba, sin mover el cursor (el esquema lo usa). */
   scrollToPos: (pos: number) => {
     if (!view) return;
     const at = Math.min(pos, view.state.doc.length);
-    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }) });
+    const effects = [EditorView.scrollIntoView(at, { y: "start", yMargin: 24 })];
+    foldedRanges(view.state).between(at, at, (from, to) => {
+      if (from < at) effects.push(unfoldEffect.of({ from, to }));
+    });
+    view.dispatch({ effects });
   },
   /** Coordenada vertical (en pantalla) de la línea que contiene `pos`. */
   topOf: (pos: number) => (view ? view.lineBlockAt(Math.min(pos, view.state.doc.length)).top + view.documentTop : null),
@@ -571,7 +878,18 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="wrapper" class="live-editor" :class="{ 'live-editor-source': sourceMode }" @mousemove="onMouseMove" @mouseleave="plus.visible = false">
+  <div
+    ref="wrapper"
+    class="live-editor"
+    :class="{ 'live-editor-source': sourceMode }"
+    @click.capture="onLayoutLink"
+    @mousemove="onMouseMove"
+    @mouseleave="
+      plus.visible = false;
+      hidePreview();
+    "
+    @keydown.esc="hidePreview"
+  >
     <button
       v-show="plus.visible && !sourceMode"
       type="button"
@@ -584,9 +902,40 @@ defineExpose({
     >
       <Plus :size="16" aria-hidden="true" />
     </button>
+    <button
+      v-show="(plus.visible || drag) && !sourceMode"
+      class="line-plus block-grip"
+      type="button"
+      :style="{ top: plus.top + 'px' }"
+      title="Arrastra para mover. Mayús + clic selecciona hasta este bloque"
+      aria-label="Acciones del bloque"
+      @pointerdown.prevent="startDrag"
+      @pointermove="moveDrag"
+      @pointerup="endDrag"
+      @pointercancel="endDrag()"
+      @click="
+        (e) => {
+          if (e.detail === 0 && view) menu.open(e, blockActions(view, view.state.selection.main.head));
+        }
+      "
+    >
+      <GripVertical :size="15" />
+    </button>
+    <div v-if="dropTop !== undefined" class="drop-rule" :style="{ top: dropTop + 'px' }"></div>
     <div ref="host"></div>
 
     <Teleport to="body">
+      <Transition name="note-peek">
+        <aside v-if="preview" class="note-preview" :style="{ left: preview.x + 'px', top: preview.y + 'px' }">
+          <small v-if="preview.path">{{ preview.path }}</small>
+          <strong>{{ preview.title }}</strong>
+          <p>{{ preview.excerpt }}</p>
+          <div v-if="preview.tags.length" class="preview-tags">
+            <span v-for="tag in preview.tags.slice(0, 3)" :key="tag">#{{ tag }}</span>
+            <span v-if="preview.tags.length > 3">+{{ preview.tags.length - 3 }}</span>
+          </div>
+        </aside>
+      </Transition>
       <div
         v-show="bubble.visible"
         class="format-bubble"

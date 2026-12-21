@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseMarkdownTable, pasteTableCells, serializeMarkdownTable, splitTableRow } from "./markdownTable";
+import { sortTableRows, parseMarkdownTable, pasteTableCells, serializeMarkdownTable, splitTableRow } from "./markdownTable";
 
 describe("splitTableRow", () => {
   test("separa celdas y quita las barras de los extremos", () => {
@@ -59,4 +59,16 @@ describe("pasteTableCells", () => {
     expect(pasted.alignments).toHaveLength(2);
     expect(pasted.rows[0]).toEqual(["x", "y"]);
   });
+});
+
+test("ordena filas completas sin mover la cabecera y deja vacíos al final", () => {
+  const rows = [
+    ["Nombre", "Valor"],
+    ["A", "10"],
+    ["B", ""],
+    ["C", "2"],
+    ["D", "2"],
+  ];
+  expect(sortTableRows(rows, 1, 1).map((row) => row[0])).toEqual(["Nombre", "C", "D", "A", "B"]);
+  expect(sortTableRows(rows, 1, -1).map((row) => row[0])).toEqual(["Nombre", "A", "C", "D", "B"]);
 });

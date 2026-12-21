@@ -1,4 +1,3 @@
-// Portado de cogni-vault sin cambios.
 export type Alignment = "left" | "center" | "right" | null;
 export interface MarkdownTable {
   rows: string[][];
@@ -59,4 +58,16 @@ export function pasteTableCells(table: MarkdownTable, row: number, column: numbe
     }),
   );
   return result;
+}
+
+const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
+
+export function sortTableRows(rows: string[][], column: number, direction: 1 | -1) {
+  const body = rows.slice(1).sort((a, b) => {
+    const left = a[column].trim();
+    const right = b[column].trim();
+    if (!left || !right) return Number(!left) - Number(!right);
+    return direction * collator.compare(left, right);
+  });
+  return [rows[0], ...body];
 }

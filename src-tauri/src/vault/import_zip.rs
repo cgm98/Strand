@@ -150,6 +150,11 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
             stored.cloned()
         };
         let body = if native {
+            let mut body = body;
+            if let Some((range, name)) = attachments::cover_ref(&body) {
+                let stored = resolve(name).unwrap_or_else(|| name.to_owned());
+                body.replace_range(range, &format!("{}{stored}", attachments::BODY_PREFIX));
+            }
             ARCHIVE_REF.replace_all(&body, |c: &Captures| {
                 let name = resolve(&c[1]).unwrap_or_else(|| c[1].to_owned());
                 format!("]({}{name}{}", attachments::BODY_PREFIX, &c[2])
@@ -223,13 +228,14 @@ mod tests {
         let att = tmp.path().join("att");
         let src = open_in_memory().unwrap();
         let img = attachments::save(&att, PNG).unwrap();
+        let cover = attachments::save(&att, PNG).unwrap();
 
         let a = folders::create(&src, "Proyectos", None).unwrap();
         let b = folders::create(&src, "Rust", Some(&a.id)).unwrap();
         folders::create(&src, "Vacía", None).unwrap();
         let n = notes::create(&src, &CreateNote {
             title: "Ownership: \"borrow\"".into(),
-            body: format!("Ver [[Lifetimes]]\n\n![diagrama](attachments/{img} \"Título\")"),
+            body: format!("---\ncover: attachments/{cover}\n---\nVer [[Lifetimes]]\n\n![diagrama](attachments/{img} \"Título\")"),
             folder_id: Some(b.id.clone()),
         }).unwrap();
         tags::set_for_note(&src, &n.id, &["rust".into()]).unwrap();
@@ -238,14 +244,14 @@ mod tests {
 
         let zip_path = tmp.path().join("vault.zip");
         let rep = crate::vault::export::export_zip(&src, &att, &zip_path, true).unwrap();
-        assert_eq!((rep.notes, rep.attachments), (2, 1));
+        assert_eq!((rep.notes, rep.attachments), (2, 2));
 
         let dst = open_in_memory().unwrap();
         let att2 = tmp.path().join("att2");
         let imp = import_zip(&dst, &att2, &zip_path).unwrap();
         assert_eq!(imp.notes_created, 2);
         assert_eq!(imp.notes_trashed, 1);
-        assert_eq!(imp.attachments_imported, 1);
+        assert_eq!(imp.attachments_imported, 2);
         assert!(folders::list(&dst).unwrap().iter().any(|f| f.name == "Vacía"));
 
         let got = notes::get(&dst, &n.id).unwrap();

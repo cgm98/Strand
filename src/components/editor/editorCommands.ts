@@ -133,7 +133,7 @@ export function insertBlock(view: EditorView, text: string, cursorOffset = text.
   const from = empty ? line.from : line.to;
   const insert = (empty ? "" : nl) + body;
   // `cursorOffset` cuenta en «\n»; el documento puede usar «\r\n».
-  const offset = (empty ? 0 : nl.length) + text.slice(0, cursorOffset).replace(/\n/g, nl).length;
+  const offset = (empty ? 0 : 1) + cursorOffset;
   view.dispatch({ changes: { from, to: line.to, insert }, selection: { anchor: from + offset }, scrollIntoView: true });
   view.focus();
 }
@@ -161,7 +161,7 @@ export function openInsertMenuAt(view: EditorView, lineNumber: number) {
   if (!line.text.trim()) {
     view.dispatch({ changes: { from: line.from, to: line.to, insert: "/" }, selection: { anchor: line.from + 1 } });
   } else {
-    view.dispatch({ changes: { from: line.to, insert: nl + "/" }, selection: { anchor: line.to + nl.length + 1 } });
+    view.dispatch({ changes: { from: line.to, insert: nl + "/" }, selection: { anchor: line.to + 2 } });
   }
   view.focus();
   startCompletion(view);

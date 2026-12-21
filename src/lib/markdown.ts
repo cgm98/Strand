@@ -1,5 +1,10 @@
 // Portado de cogni-vault (frontend/src/lib/markdown.ts). Cambio: las imágenes
 // `attachments/<nombre>` se resuelven al protocolo `attachment://` de Tauri.
+import { imageDimensions } from "./images";
+import { readCallout } from "./callouts";
+import footnote from "markdown-it-footnote";
+import { layoutParts, layoutType } from "./layouts";
+import { frontmatter } from "./frontmatter";
 import MarkdownIt from "markdown-it";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
@@ -27,6 +32,18 @@ const md = new MarkdownIt({
     return language && hljs.getLanguage(language) ? hljs.highlight(code, { language, ignoreIllegals: true }).value : "";
   },
 });
+md.use(footnote as unknown as (parser: MarkdownIt) => void);
+md.block.ruler.before("hr", "strand_properties", (state, start, _end, silent) => {
+  if (start !== 0 || state.level || !state.src.startsWith("---")) return false;
+  const header = frontmatter(state.src);
+  if (!header) return false;
+  if (silent) return true;
+  const token = state.push("strand_properties", "", 0);
+  state.line = header.raw.split("\n").length;
+  token.map = [0, state.line];
+  return true;
+});
+md.renderer.rules.strand_properties = () => "";
 const escape = md.utils.escapeHtml;
 // `errorColor` por defecto de KaTeX es #cc0000 fijo (nunca pasó por los temas):
 // en Medianoche oscuro da ~3.2:1 contra el fondo, por debajo del 4.5:1 de WCAG
@@ -146,11 +163,35 @@ md.inline.ruler.before("link", "note_wikilink", (state, silent) => {
 md.renderer.rules.note_wikilink = (tokens, index) =>
   '<a href="#" class="wikilink" data-note-link="' + escape(String(tokens[index].meta?.target || "")) + '">' + escape(tokens[index].content) + "</a>";
 
+md.core.ruler.after("inline", "strand-callout", ({ tokens }) => {
+  tokens.forEach((token, index) => {
+    if (token.type !== "blockquote_open" || tokens[index + 1]?.type !== "paragraph_open") return;
+    const first = tokens[index + 2]?.children?.[0];
+    if (first?.type !== "text") return;
+    const callout = readCallout(first.content);
+    if (!callout) return;
+    token.attrJoin("class", "note-callout callout-" + callout.kind);
+    first.content = callout.icon + " " + callout.label + first.content.slice(callout.length);
+  });
+});
+
 const defaultImage = md.renderer.rules.image!;
 md.renderer.rules.image = (tokens, index, options, env, renderer) => {
   const token = tokens[index];
   const src = token.attrGet("src") || "";
   if (src.startsWith("attachments/")) token.attrSet("src", attachmentUrl(src));
+  const last = token.children?.[token.children.length - 1];
+  if (last?.type === "text") {
+    const { alt, width, align } = imageDimensions(last.content);
+    if (align) {
+      token.attrSet("class", "align-" + align);
+      last.content = alt;
+    }
+    if (width) {
+      token.attrSet("width", String(width));
+      last.content = alt;
+    }
+  }
   token.attrSet("loading", "lazy");
   return defaultImage(tokens, index, options, env, renderer);
 };
@@ -158,6 +199,17 @@ md.renderer.rules.image = (tokens, index, options, env, renderer) => {
 const fence = md.renderer.rules.fence!;
 md.renderer.rules.fence = (tokens, index, options, env, renderer) => {
   const token = tokens[index];
+  const layout = layoutType(token.info);
+  if (layout && !env.inLayout) {
+    const parts = layoutParts(layout, token.content);
+    return (
+      '<div class="strand-' +
+      layout +
+      '">' +
+      parts.map((part) => "<div>" + md.render(part, { ...env, inLayout: true, footnotes: undefined }) + "</div>").join("") +
+      "</div>"
+    );
+  }
   const lang = token.info.trim().split(/\s+/)[0].toLowerCase();
   if (["math", "latex", "tex"].includes(lang)) return '<div class="note-math" tabindex="0">' + math(token.content, true) + "</div>\n";
   if (lang !== "mermaid" || !Array.isArray(env.diagrams)) return addPreTabIndex(fence(tokens, index, options, env, renderer));

@@ -4,6 +4,8 @@ import { StateField, StateEffect, Transaction, type EditorState, type Range, typ
 import { EditorView, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
+import LayoutBlock from "./LayoutBlock.vue";
+import { footnoteLinks } from "./footnotes";
 import MermaidRenderer from "../MermaidRenderer.vue";
 import BlockHeader from "./BlockHeader.vue";
 import { mountWidget, unmountWidget } from "./mountWidget";
@@ -13,6 +15,8 @@ import { sanitizeHtml } from "../../lib/sanitize";
 import { previewBlocks, selectionTouches } from "./liveDocument";
 import { TableWidget } from "./tableWidget";
 import { ImageWidget } from "./imageWidget";
+import { changeFenceLanguage, fenceLanguage } from "./fenceLanguage";
+import { callouts, readCallout } from "../../lib/callouts";
 import { parseImage } from "../../lib/images";
 
 const blockCache = new WeakMap<Text, ReturnType<typeof previewBlocks>>();
@@ -33,8 +37,8 @@ function removeBlock(view: EditorView, from: number, length: number) {
   if (startLine.from === from && endLine.to === to) {
     delFrom = startLine.from;
     delTo = endLine.to;
-    if (endLine.number < view.state.doc.lines) delTo += view.state.lineBreak.length;
-    else if (startLine.number > 1) delFrom -= view.state.lineBreak.length;
+    if (endLine.number < view.state.doc.lines) delTo += 1;
+    else if (startLine.number > 1) delFrom -= 1;
   }
   view.dispatch({
     changes: { from: delFrom, to: delTo },
@@ -43,6 +47,30 @@ function removeBlock(view: EditorView, from: number, length: number) {
   });
   view.focus();
   useToast().info("Bloque eliminado. Ctrl+Z lo recupera.");
+}
+
+// Inserta el número en el inicio real de cada línea sin aplanar los spans
+// de highlight.js. La numeración no forma parte del texto copiado.
+function numberCode(code: HTMLElement) {
+  const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+  const starts: Array<[globalThis.Text, number]> = [];
+  let atStart = true;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue ?? "";
+    for (let i = 0; i < text.length; i++) {
+      if (atStart) starts.push([node as globalThis.Text, i]);
+      atStart = text[i] === "\n";
+    }
+  }
+  code.style.setProperty("--line-digits", String(starts.length).length + "ch");
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const [node, offset] = starts[i];
+    const marker = document.createElement("span");
+    marker.className = "code-line-number";
+    marker.dataset.line = String(i + 1);
+    marker.setAttribute("aria-hidden", "true");
+    node.splitText(offset).before(marker);
+  }
 }
 
 class PreviewWidget extends WidgetType {
@@ -73,6 +101,23 @@ class PreviewWidget extends WidgetType {
       mountWidget(dom, MermaidRenderer, { code: this.code, onEdit: reveal, onRemove: remove });
       return dom;
     }
+    if (this.kind === "columns" || this.kind === "gallery") {
+      dom.className = "cm-live-preview";
+      mountWidget(dom, LayoutBlock, {
+        kind: this.kind,
+        content: this.code,
+        onRemove: remove,
+        onUpdate: (source: string) => {
+          const meta = previewMeta.get(dom);
+          if (!meta) return;
+          view.dispatch({
+            changes: { from: meta.from, to: meta.from + meta.source.length, insert: source.split("\n").join(view.state.lineBreak) },
+            annotations: isolateHistory.of("full"),
+          });
+        },
+      });
+      return dom;
+    }
     dom.innerHTML = sanitizeHtml(renderMarkdown(this.source));
     // Un widget inline no puede contener un párrafo de bloque (rompe la línea).
     if (this.inline && dom.firstElementChild?.tagName === "P") dom.replaceChildren(...dom.firstElementChild.childNodes);
@@ -87,10 +132,34 @@ class PreviewWidget extends WidgetType {
       // con código y mermaid (misma tarjeta, mismas acciones).
       const isCode = this.kind === "code";
       dom.classList.add(isCode ? "cm-code-card" : "cm-math-card");
-      const label = isCode ? (this.source.match(/^[`~]{3,}\s*(\S+)/)?.[1] ?? "") : "fórmula";
+      const label = isCode ? fenceLanguage(this.source)?.language : "fórmula";
       const header = document.createElement("div");
       mountWidget(header, BlockHeader, {
         label,
+        codeBlock: isCode,
+        onLanguage: (language: string) => {
+          const change = changeFenceLanguage(this.source, language);
+          const meta = previewMeta.get(dom);
+          if (!change || !meta) return;
+          view.dispatch({
+            changes: { from: meta.from + change.from, to: meta.from + change.to, insert: change.insert },
+            annotations: isolateHistory.of("full"),
+          });
+        },
+        onNumbers: (visible: boolean) => {
+          const code = dom.querySelector<HTMLElement>("pre code");
+          if (visible && code && !code.querySelector(".code-line-number")) numberCode(code);
+          dom.classList.toggle("number-code", visible);
+          view.requestMeasure();
+        },
+        onWrap: (wrap: boolean) => {
+          dom.classList.toggle("wrap-code", wrap);
+          view.requestMeasure();
+        },
+        onCollapse: (collapse: boolean) => {
+          dom.classList.toggle("collapse-code", collapse);
+          view.requestMeasure();
+        },
         copyText: this.code,
         editTitle: isCode ? "Editar código" : "Editar fórmula",
         removeTitle: isCode ? "Eliminar código" : "Eliminar fórmula",
@@ -129,6 +198,34 @@ class PreviewWidget extends WidgetType {
   }
 }
 
+class CalloutLabel extends WidgetType {
+  constructor(
+    readonly kind: string,
+    readonly offset: number,
+  ) {
+    super();
+  }
+  eq(other: CalloutLabel) {
+    return this.kind === other.kind && this.offset === other.offset;
+  }
+  toDOM(view: EditorView) {
+    const select = document.createElement("select");
+    select.className = "callout-label";
+    select.setAttribute("aria-label", "Tipo de aviso");
+    for (const [kind, [label, icon]] of Object.entries(callouts)) {
+      select.add(new Option(icon + " " + label, kind, false, kind === this.kind));
+    }
+    select.onchange = () => {
+      if (!select.isConnected) return;
+      const from = view.posAtDOM(select) + this.offset;
+      const to = from + this.kind.length;
+      if (view.state.sliceDoc(from, to).toLowerCase() !== this.kind) return;
+      view.dispatch({ changes: { from, to, insert: select.value.toUpperCase() }, annotations: isolateHistory.of("full") });
+    };
+    return select;
+  }
+}
+
 class TaskWidget extends WidgetType {
   constructor(
     readonly from: number,
@@ -149,6 +246,33 @@ class TaskWidget extends WidgetType {
   }
   ignoreEvent() {
     return true;
+  }
+}
+
+class FootnoteButton extends WidgetType {
+  constructor(
+    readonly label: string,
+    readonly hint: string,
+    readonly target: number,
+  ) {
+    super();
+  }
+  eq(other: FootnoteButton) {
+    return this.target === other.target && this.label === other.label && this.hint === other.hint;
+  }
+  toDOM(view: EditorView) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "note-footlink";
+    button.title = this.hint;
+    button.textContent = this.label;
+    button.setAttribute("aria-label", this.hint);
+    button.onmousedown = (e) => e.preventDefault();
+    button.onclick = () => {
+      view.dispatch({ selection: { anchor: this.target }, effects: EditorView.scrollIntoView(this.target, { y: "center" }) });
+      view.focus();
+    };
+    return button;
   }
 }
 
@@ -193,6 +317,18 @@ function build(state: EditorState, focused: boolean): DecorationSet {
     if (to > from) ranges.push(decoration.range(from, to));
   };
   for (const block of blocks) {
+    if (block.kind === "properties") {
+      if (!focused || !selectionTouches(state, block.from, block.to)) {
+        add(block.from, block.to, Decoration.replace({ block: true }));
+        hidden.push([block.from, block.to]);
+      }
+      continue;
+    }
+    if (block.kind === "columns" || block.kind === "gallery") {
+      add(block.from, block.to, Decoration.replace({ block: true, widget: new PreviewWidget(block.source, block.from, block.kind, block.code) }));
+      hidden.push([block.from, block.to]);
+      continue;
+    }
     if (block.kind === "table") {
       add(block.from, block.to, Decoration.replace({ widget: new TableWidget(block.source, block.from, block.to), block: true }));
       hidden.push([block.from, block.to]);
@@ -243,6 +379,8 @@ function build(state: EditorState, focused: boolean): DecorationSet {
       if (["FencedCode", "CodeBlock", "InlineCode"].includes(name)) code.push([from, to]);
       if (/^ATXHeading[1-6]$/.test(name) || /^SetextHeading[12]$/.test(name))
         ranges.push(Decoration.line({ class: "cm-live-h" + name.slice(-1) }).range(state.doc.lineAt(from).from));
+      if (name === "Paragraph" && node.node.parent?.name === "Document")
+        ranges.push(Decoration.line({ class: "cm-note-paragraph" }).range(state.doc.lineAt(from).from));
       if (name === "StrongEmphasis") add(from, to, Decoration.mark({ class: "cm-live-strong" }));
       if (name === "Emphasis") add(from, to, Decoration.mark({ class: "cm-live-em" }));
       if (name === "Strikethrough") add(from, to, Decoration.mark({ class: "cm-live-strike" }));
@@ -284,8 +422,17 @@ function build(state: EditorState, focused: boolean): DecorationSet {
         }
       }
       if (name === "Blockquote") {
-        for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++)
-          ranges.push(Decoration.line({ class: "cm-live-quote" }).range(state.doc.line(n).from));
+        const start = state.doc.lineAt(from);
+        const end = state.doc.lineAt(to);
+        const callout = readCallout(source.slice(from + 1, start.to));
+        if (callout && !active(start.from, start.to)) {
+          add(from + 1, from + 1 + callout.length, Decoration.replace({ widget: new CalloutLabel(callout.kind, callout.kindOffset) }));
+        }
+        for (let n = start.number; n <= end.number; n++) {
+          const classes = callout ? "note-callout callout-" + callout.kind : "cm-live-quote";
+          const edges = (n === start.number ? " quote-start" : "") + (n === end.number ? " quote-end" : "");
+          ranges.push(Decoration.line({ class: classes + edges }).range(state.doc.line(n).from));
+        }
       }
       if (["HeaderMark", "EmphasisMark", "CodeMark", "StrikethroughMark", "QuoteMark"].includes(name)) {
         const parent = node.node.parent;
@@ -303,6 +450,25 @@ function build(state: EditorState, focused: boolean): DecorationSet {
   // Sintaxis propia de las notas, fuera de CommonMark; nunca dentro de código.
   const outsideCode = (from: number, to: number) =>
     !isHidden(from, to) && !code.some(([a, b]) => from < b && to > a) && !blocks!.some((b) => from >= b.from && to <= b.to);
+  if (source.includes("[^"))
+    for (const [id, entry] of footnoteLinks(source, outsideCode)) {
+      const target = entry.definition;
+      if (target === undefined) continue;
+      const length = id.length + 3;
+      if (entry.refs.length && !active(target, target + length)) {
+        add(target, target + length, Decoration.replace({ widget: new FootnoteButton(id, "Volver a la referencia " + id, entry.refs[0]) }));
+      }
+      for (const [index, pos] of entry.refs.entries()) {
+        if (!active(pos, pos + length))
+          add(pos, pos + length, Decoration.replace({ widget: new FootnoteButton(id, "Nota " + id + " · " + entry.body, target + length + 1) }));
+        const back = entry.refs.length === 1 ? "↩" : "↩" + (index + 1);
+        ranges.push(
+          Decoration.widget({ widget: new FootnoteButton(back, "Volver a la referencia " + id + " (" + (index + 1) + ")", pos), side: 1 }).range(
+            target + length + 1,
+          ),
+        );
+      }
+    }
   for (const match of source.matchAll(/\[\[([^\]\n]+)\]\]/g)) {
     const from = match.index!;
     const to = from + match[0].length;

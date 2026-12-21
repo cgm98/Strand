@@ -28,12 +28,49 @@ watch(url, () => (broken.value = false));
 const zoomed = ref(false);
 const editing = ref(false);
 const busy = ref(false);
+const align = ref<"" | "left" | "center" | "right">("");
+const caption = ref("");
+const width = ref(0);
+const photo = ref<HTMLImageElement>();
+const draftSize = ref<number>();
+let drag: { x: number; start: number; limit: number; source: string } | undefined;
+
+function startResize(event: PointerEvent) {
+  if (!photo.value || event.button !== 0 || drag) return;
+  const handle = event.currentTarget as HTMLElement;
+  handle.setPointerCapture(event.pointerId);
+  const start = photo.value.getBoundingClientRect().width;
+  const limit = photo.value.closest(".cm-content")?.clientWidth || 1600;
+  drag = { x: event.clientX, start, limit, source: props.source };
+}
+function resize(event: PointerEvent) {
+  if (!drag || !(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) return;
+  draftSize.value = Math.round(Math.min(drag.limit, Math.max(32, drag.start + event.clientX - drag.x)));
+}
+function setWidth(value: number) {
+  if (!image.value) return;
+  if (editing.value) width.value = value;
+  else emit("update", serializeImage({ ...image.value, width: value }));
+}
+function finishResize(save: boolean) {
+  const size = draftSize.value;
+  const original = drag;
+  drag = undefined;
+  draftSize.value = undefined;
+  if (save && size && original?.source === props.source && size !== Math.round(original.start)) setWidth(size);
+}
+function stepWidth(step: number) {
+  if (photo.value) setWidth(Math.min(9999, Math.max(32, Math.round(photo.value.getBoundingClientRect().width) + step)));
+}
 const altDraft = ref("");
 const srcDraft = ref("");
 const altInput = ref<HTMLInputElement>();
 
 async function startEdit() {
   if (!image.value) return;
+  align.value = image.value.align ?? "";
+  caption.value = image.value.title ?? "";
+  width.value = image.value.width ?? 0;
   altDraft.value = image.value.alt;
   srcDraft.value = image.value.src;
   editing.value = true;
@@ -43,7 +80,17 @@ async function startEdit() {
 
 function saveEdit() {
   if (!image.value || !srcDraft.value.trim()) return;
-  emit("update", serializeImage({ ...image.value, alt: altDraft.value, src: srcDraft.value }));
+  emit(
+    "update",
+    serializeImage({
+      ...image.value,
+      alt: altDraft.value,
+      src: srcDraft.value,
+      align: align.value || undefined,
+      title: caption.value,
+      width: width.value || undefined,
+    }),
+  );
   editing.value = false;
 }
 
@@ -86,18 +133,50 @@ function remove() {
 <template>
   <div
     class="img-card"
+    :data-align="editing ? align : image?.align"
     :class="{ 'img-card-source': editingSource }"
     role="group"
     :aria-label="`Imagen: ${image?.alt || 'sin descripción'}`"
     @contextmenu="openMenu"
   >
-    <button v-if="url && !broken" type="button" class="img-view" :title="'Ampliar'" :aria-label="`Ampliar imagen ${image?.alt ?? ''}`" @click="zoomed = true">
-      <img :src="url" :alt="image?.alt ?? ''" draggable="false" @error="broken = true" />
-    </button>
+    <div v-if="url && !broken" class="img-frame">
+      <button type="button" class="img-view" :title="'Ampliar'" :aria-label="`Ampliar imagen ${image?.alt ?? ''}`" @click="zoomed = true">
+        <img
+          ref="photo"
+          :src="url"
+          :alt="image?.alt ?? ''"
+          :width="draftSize ?? ((editing ? width : image?.width) || undefined)"
+          draggable="false"
+          @error="broken = true"
+        />
+      </button>
+      <button
+        type="button"
+        class="img-resize"
+        title="Arrastra o usa las flechas para cambiar el ancho"
+        aria-label="Cambiar ancho de imagen con las flechas izquierda y derecha"
+        @pointerdown.stop="startResize"
+        @pointermove="resize"
+        @pointerup="finishResize(true)"
+        @lostpointercapture="finishResize(false)"
+        @pointercancel="finishResize(false)"
+        @keydown.esc.stop="finishResize(false)"
+        @keydown.left.prevent.stop="stepWidth(-16)"
+        @keydown.right.prevent.stop="stepWidth(16)"
+        @click="
+          (e) => {
+            if (e.detail === 0 && !editing) startEdit();
+          }
+        "
+      >
+        <span v-if="draftSize">{{ draftSize }} px</span>
+      </button>
+    </div>
     <div v-else class="img-missing" role="note">
       {{ url ? "No se encontró el archivo de la imagen." : "Este enlace de imagen no se puede mostrar." }}
     </div>
 
+    <div v-if="image?.title" class="img-caption">{{ image.title }}</div>
     <div class="img-meta">
       <span class="img-alt" :class="{ empty: !image?.alt }">{{ image?.alt || "Sin texto alternativo" }}</span>
       <code class="img-src" :title="image?.src">{{ image?.src }}</code>
@@ -126,6 +205,24 @@ function remove() {
         Enlace
         <input v-model="srcDraft" class="field mono" required placeholder="attachments/… o https://…" />
       </label>
+      <label
+        >Pie de imagen
+        <input v-model="caption" class="field" placeholder="Opcional" />
+      </label>
+      <label
+        >Alineación
+        <select v-model="align" class="field">
+          <option value="">Automática</option>
+          <option value="left">Izquierda</option>
+          <option value="center">Centro</option>
+          <option value="right">Derecha</option>
+        </select>
+      </label>
+      <label
+        >Ancho · {{ width ? width + " px" : "Automático" }}
+        <input v-model.number="width" type="range" min="0" :max="Math.max(1600, image?.width || 0)" step="1" />
+      </label>
+      <button type="button" class="btn" @click="width = 0">Usar tamaño original</button>
       <div class="img-form-actions">
         <button type="button" class="btn" :disabled="busy" @click="replaceFile">{{ busy ? "Subiendo…" : "Cambiar archivo…" }}</button>
         <span class="spacer"></span>
@@ -166,7 +263,58 @@ function remove() {
 .img-card:focus-within {
   border-color: var(--focus);
 }
+.img-frame {
+  position: relative;
+  background: var(--bg);
+}
+.img-resize {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: ew-resize;
+  touch-action: none;
+  color: var(--primary);
+  opacity: 0.65;
+}
+.img-resize::after {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+}
+.img-resize span {
+  position: absolute;
+  right: 31px;
+  top: 0;
+  white-space: nowrap;
+  background: var(--bg);
+  padding: 3px 7px;
+  border-radius: 5px;
+  font: 12px var(--font-mono);
+  color: var(--fg);
+}
+.img-frame:hover .img-resize,
+.img-resize:focus-visible {
+  opacity: 1;
+  border-color: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .img-resize {
+    transition:
+      opacity 0.16s,
+      border-color 0.16s;
+  }
+}
 .img-view {
+  width: 100%;
   display: block;
   padding: 0;
   background: var(--bg);
@@ -178,6 +326,17 @@ function remove() {
   max-height: 60vh;
   object-fit: contain;
   margin: 0 auto;
+}
+.img-caption {
+  padding: 6px 12px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.img-form input[type="range"] {
+  width: 100%;
+  accent-color: var(--primary);
 }
 .img-missing {
   padding: 24px 16px;

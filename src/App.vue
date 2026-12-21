@@ -254,7 +254,8 @@ async function importMarkdownFiles(folderId: string | null, files: File[]) {
   const failed: string[] = [];
   for (const file of files) {
     try {
-      const { data, body } = parseFrontmatter(await file.text());
+      const body = await file.text();
+      const { data } = parseFrontmatter(body);
       await store.createNote({ title: data.title || file.name.replace(/\.(md|markdown)$/i, ""), body, folderId });
       ok++;
     } catch (e) {

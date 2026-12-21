@@ -12,8 +12,8 @@
   background: var(--bg);
   color: var(--fg);
 }
-.editor-container.editor-wide {
-  --note-max-width: 1200px;
+.note-typewriter .main-canvas {
+  padding-block: 40vh;
 }
 .editor-empty,
 .editor-closed {

@@ -312,3 +312,273 @@
     display: none;
   }
 }
+
+.live-editor:not(.live-editor-source) .cm-editor {
+  font-size: var(--note-size, 16px);
+  line-height: var(--note-leading, 1.8);
+  font-family: var(--note-font, var(--font-sans));
+}
+.live-editor .cm-scroller {
+  line-height: inherit;
+}
+.live-editor .cm-gutters {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+}
+.live-editor .cm-foldGutter {
+  width: 1.35em;
+  font: inherit;
+}
+.live-editor .cm-foldGutter span {
+  display: inline-block;
+  width: 100%;
+  text-align: center;
+  border-radius: 4px;
+}
+.live-editor .cm-foldGutter span:hover,
+.live-editor .cm-foldPlaceholder {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 0;
+  border-radius: 5px;
+}
+.live-editor :is(.cm-live-h1, .cm-live-h2, .cm-live-h3) {
+  letter-spacing: -0.022em;
+}
+.live-editor .cm-live-h4 {
+  font-size: 1.1em;
+}
+.live-editor .cm-live-h6 {
+  color: var(--muted);
+}
+.live-editor .cm-live-quote {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+}
+.live-editor .cm-line.note-callout {
+  border-inline-start: 3px solid var(--tone);
+  padding-inline: 14px;
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+}
+.live-editor .quote-start {
+  padding-top: 9px;
+  border-radius: 0 9px 0 0;
+}
+.live-editor .quote-end {
+  padding-bottom: 9px;
+  border-bottom-right-radius: 9px;
+}
+.callout-label {
+  font: 650 0.9em var(--font-sans);
+  color: var(--tone);
+  margin-right: 0.4em;
+}
+.cm-code-card.wrap-code pre,
+.cm-code-card.wrap-code pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cm-code-card.collapse-code pre {
+  display: none;
+}
+.cm-code-card .cm-block-header button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.note-focus .cm-focused .cm-content > .cm-line:not(.cm-activeLine, :hover) {
+  opacity: 0.55;
+}
+.note-preview {
+  position: fixed;
+  z-index: 910;
+  pointer-events: none;
+  width: min(324px, calc(100vw - 16px));
+  max-height: min(200px, calc(100vh - 16px));
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  font: 14px/1.55 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.note-preview small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.preview-tags {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+.preview-tags span {
+  padding: 2px 6px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 5px;
+  font-size: 12px;
+}
+.preview-tags span:last-child {
+  flex-shrink: 0;
+  max-width: 45%;
+}
+.preview-tags span,
+.note-preview small,
+.note-preview strong {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.note-preview p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .note-focus .cm-line {
+    transition: opacity 0.18s;
+  }
+  .note-peek-enter-active,
+  .note-peek-leave-active {
+    transition:
+      opacity 0.16s,
+      transform 0.16s;
+  }
+  .note-peek-enter-from,
+  .note-peek-leave-to {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  .line-plus,
+  .cm-foldGutter span,
+  .cm-block-header button {
+    transition:
+      color 0.14s,
+      background-color 0.14s;
+  }
+}
+.block-grip {
+  left: -16px;
+  width: 17px;
+  cursor: grab;
+  touch-action: none;
+}
+.block-grip:active {
+  cursor: grabbing;
+}
+.live-editor .line-plus:not(.block-grip) {
+  left: -38px;
+}
+.drop-rule {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--primary);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drop-rule {
+    transition: top 0.12s ease-out;
+  }
+}
+.live-editor .cm-foldGutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+}
+.live-editor button.cm-foldPlaceholder {
+  margin-inline-start: 10px;
+  padding: 3px 8px;
+  font: 500 12px var(--font-sans);
+  vertical-align: middle;
+}
+
+.cm-code-card .code-line-number {
+  display: none;
+}
+.cm-code-card.number-code pre {
+  padding-inline-start: 10px;
+}
+.cm-code-card.number-code pre code {
+  display: block;
+  padding-inline-start: calc(var(--line-digits, 1ch) + 26px);
+}
+.number-code .code-line-number {
+  display: inline-block;
+  width: calc(var(--line-digits, 1ch) + 12px);
+  margin-inline-start: calc(-1 * var(--line-digits, 1ch) - 26px);
+  margin-inline-end: 14px;
+  padding-inline-end: 10px;
+  border-inline-end: 1px solid var(--border);
+  color: var(--muted);
+  text-align: right;
+  font: normal 13px/1.7 var(--font-mono);
+  user-select: none;
+}
+.code-line-number::before {
+  content: attr(data-line);
+}
+.live-editor .cm-line.cm-note-paragraph:not(:first-child) {
+  padding-top: calc(2px + var(--note-spacing, 4px));
+}
+select.callout-label {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 3px 5px;
+  background: transparent;
+  cursor: pointer;
+  field-sizing: content;
+  max-width: 100%;
+}
+select.callout-label option {
+  background: var(--bg);
+  color: var(--fg);
+}
+select.callout-label:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--tone) 35%, transparent);
+  background: var(--bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  select.callout-label {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .live-editor .cm-line.note-callout {
+    transition:
+      background-color 0.2s,
+      border-color 0.2s;
+  }
+}
+.cm-image-host:has(.img-card[data-align]:not([data-align=""])) {
+  display: block;
+}
+.cm-image-host:has([data-align="center"]) {
+  text-align: center;
+}
+.cm-image-host:has([data-align="right"]) {
+  text-align: right;
+}
+.cm-image-host .img-card {
+  text-align: start;
+}
+.note-footlink {
+  display: inline-block;
+  vertical-align: super;
+  font: 600 0.77em var(--font-sans);
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 2px 5px;
+  border-radius: 5px;
+  margin-inline: 2px;
+}
+.note-footlink:hover {
+  text-decoration: underline;
+}

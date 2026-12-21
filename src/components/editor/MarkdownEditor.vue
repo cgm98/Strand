@@ -6,7 +6,30 @@
 // Otros cambios: aviso de CONFLICT con dos salidas, «Enlazada desde» (backlinks)
 // y pestañas accesibles (patrón ARIA tabs).
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, BookOpen, Clock, Code, CopyX, FileText, History, ListX, MoreHorizontal, MoveHorizontal, Printer, Save, SlidersHorizontal, TableOfContents, Trash2, X } from "lucide-vue-next";
+import {
+  ArrowDownToLine,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  ArrowUpToLine,
+  BookOpen,
+  Clock,
+  Code,
+  CopyX,
+  FileText,
+  History,
+  ListX,
+  MoreHorizontal,
+  MoveHorizontal,
+  Printer,
+  Save,
+  SlidersHorizontal,
+  TableOfContents,
+  Trash2,
+  X,
+} from "lucide-vue-next";
+import ReadingPanel from "./ReadingPanel.vue";
+import { readPreferences, readingKey } from "./reading";
+import NoteIdentity from "./NoteIdentity.vue";
 import LiveEditor from "./LiveEditor.vue";
 import NoteOutline from "./NoteOutline.vue";
 import NoteBreadcrumb from "../NoteBreadcrumb.vue";
@@ -61,7 +84,24 @@ const breadcrumbs = computed(() => folderPath(props.folders, activeFile.value?.f
 const sourceMode = ref(false);
 // Página ancha por defecto: la mayoría de las notas se leen mejor sin la
 // columna angosta (pensada originalmente para prosa larga).
-const widePage = ref(true);
+const reading = ref(readPreferences());
+const widePage = computed({
+  get: () => reading.value.width > 900,
+  set: (wide) => {
+    reading.value.width = wide ? 1200 : 780;
+  },
+});
+watch(
+  reading,
+  (settings) => {
+    try {
+      localStorage.setItem(readingKey, JSON.stringify(settings));
+    } catch {
+      /* Solo para esta sesión. */
+    }
+  },
+  { deep: true },
+);
 const showProperties = ref(false);
 const isHistoryOpen = ref(false);
 const liveEditor = ref<InstanceType<typeof LiveEditor>>();
@@ -234,7 +274,12 @@ function tabMenu(event: MouseEvent, tabId: string) {
   menu.open(event, [
     { label: "Cerrar", icon: X, shortcut: "Ctrl+W", action: () => close([tabId]) },
     { label: "Cerrar las demás", icon: CopyX, disabled: props.tabs.length < 2, action: () => close(props.tabs.filter((t) => t.id !== tabId).map((t) => t.id)) },
-    { label: "Cerrar las de la derecha", icon: ArrowRightToLine, disabled: index >= props.tabs.length - 1, action: () => close(props.tabs.slice(index + 1).map((t) => t.id)) },
+    {
+      label: "Cerrar las de la derecha",
+      icon: ArrowRightToLine,
+      disabled: index >= props.tabs.length - 1,
+      action: () => close(props.tabs.slice(index + 1).map((t) => t.id)),
+    },
     { label: "Cerrar las de la izquierda", icon: ArrowLeftToLine, disabled: index <= 0, action: () => close(props.tabs.slice(0, index).map((t) => t.id)) },
     "separator",
     { label: "Cerrar todas", icon: ListX, action: () => close(props.tabs.map((t) => t.id)) },
@@ -325,7 +370,11 @@ watch(
 watch(
   () => props.activeTabId,
   (id) => {
-    if (id) document.getElementById("tab-" + id)?.closest(".tab-item")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: smooth() });
+    if (id)
+      document
+        .getElementById("tab-" + id)
+        ?.closest(".tab-item")
+        ?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: smooth() });
   },
   { flush: "post" },
 );
@@ -375,7 +424,18 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
     <p class="mde-empty-hint"><kbd>Ctrl</kbd>+<kbd>N</kbd> nueva nota · <kbd>Ctrl</kbd>+<kbd>P</kbd> abrir nota · <kbd>Ctrl</kbd>+<kbd>K</kbd> buscar</p>
   </div>
 
-  <div v-else class="editor-container" :class="{ 'editor-wide': widePage }">
+  <div
+    v-else
+    class="editor-container"
+    :class="{ 'note-focus': reading.focus, 'note-typewriter': reading.typewriter }"
+    :style="{
+      '--note-max-width': reading.width + 'px',
+      '--note-size': reading.size + 'px',
+      '--note-leading': reading.leading,
+      '--note-spacing': reading.spacing + 'px',
+      '--note-font': reading.font === 'serif' ? 'Georgia, serif' : reading.font === 'mono' ? 'var(--font-mono)' : 'var(--font-sans)',
+    }"
+  >
     <div class="tab-bar">
       <div class="tab-list" role="tablist" aria-label="Notas abiertas">
         <div
@@ -409,6 +469,7 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
           </button>
         </div>
       </div>
+      <ReadingPanel v-if="activeFile" v-model="reading" />
       <button
         v-if="activeFile"
         type="button"
@@ -446,6 +507,12 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
             <div class="textarea-wrapper">
               <div class="editor-metadata-bar">
                 <NoteBreadcrumb class="editor-breadcrumbs" :segments="breadcrumbs" :name="activeNote.title" />
+                <NoteIdentity
+                  v-if="!sourceMode"
+                  :key="activeFile.id"
+                  :source="activeNote.body"
+                  @change="(old, insert) => liveEditor?.properties(old, insert)"
+                />
                 <label class="sr-only" for="note-title">Título de la nota</label>
                 <textarea
                   id="note-title"
@@ -529,7 +596,9 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
                   :file-id="activeFile.id"
                   :content="activeNote.body"
                   :source-mode="sourceMode"
+                  :typewriter="reading.typewriter"
                   :files="files"
+                  :folders="folders"
                   :open-file-ids="tabs.map((tab) => tab.fileId)"
                   @change="(id, content) => emit('updateContent', id, content)"
                   @wiki-link-click="(target) => emit('wikiLinkClick', target)"

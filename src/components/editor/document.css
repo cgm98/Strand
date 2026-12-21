@@ -104,6 +104,10 @@
   font-size: 0.86em;
 }
 .markdown-reading table {
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
   display: block;
   width: max-content;
   max-width: 100%;
@@ -123,6 +127,14 @@
 }
 .markdown-reading tr:nth-child(even) td {
   background: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+.markdown-reading tbody tr:hover td {
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .markdown-reading td {
+    transition: background-color 160ms ease;
+  }
 }
 .markdown-reading img {
   display: block;
@@ -245,4 +257,71 @@
 }
 .hljs-strong {
   font-weight: 700;
+}
+
+.note-callout {
+  --tone: var(--primary);
+}
+.callout-note,
+.callout-question {
+  --tone: var(--link);
+}
+.callout-danger,
+.callout-bug {
+  --tone: var(--danger);
+}
+.callout-tip,
+.callout-success {
+  --tone: var(--success);
+}
+.callout-warning {
+  --tone: var(--warning);
+}
+.markdown-reading blockquote.note-callout {
+  border-left: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  border-radius: 0 9px 9px 0;
+  padding: 10px 16px;
+  color: var(--fg);
+}
+.markdown-reading .note-callout > p {
+  margin: 0;
+}
+.strand-columns,
+.strand-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+.strand-gallery {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 8px;
+}
+.strand-columns > div,
+.strand-gallery > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.strand-columns > div {
+  border-inline-start: 2px solid var(--surface-2);
+  padding-inline-start: 14px;
+}
+.markdown-reading .strand-gallery img {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+}
+.markdown-reading img.align-center {
+  margin-inline: auto;
+}
+.markdown-reading img.align-right {
+  margin-inline-start: auto;
+}
+.markdown-reading img.align-left {
+  margin-inline-end: auto;
+}
+.markdown-reading .footnotes {
+  border-top: 1px solid var(--border);
+  font-size: 0.9em;
+  color: var(--muted);
 }

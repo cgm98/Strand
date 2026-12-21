@@ -27,7 +27,33 @@ pub static BODY_REF: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"\]\(attachments/([A-Za-z0-9][A-Za-z0-9._-]*)((?:\s+"[^"\n]*")?\))"#).unwrap()
 });
 
+// Ruta de una portada YAML de primer nivel. Limitar la búsqueda a la
+// cabecera para que un ejemplo de código no se convierta en un adjunto.
+static COVER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^["']?cover["']?[ \t]*:[ \t]*["']?((?:attachments|(?:\.\./)*_attachments)/([A-Za-z0-9][A-Za-z0-9._-]{0,150}))["']?[ \t]*(?:#.*)?\r?$"#).unwrap()
+});
+
+pub fn cover_ref(body: &str) -> Option<(std::ops::Range<usize>, &str)> {
+    let mut lines = body.split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end() != "---" {
+        return None;
+    }
+    let mut offset = first.len();
+    for line in lines {
+        if matches!(line.trim_end(), "---" | "...") {
+            let caps = COVER.captures(&body[..offset])?;
+            return Some((caps.get(1)?.range(), caps.get(2)?.as_str()));
+        }
+        offset += line.len();
+    }
+    None
+}
+
 fn collect_refs(body: &str, out: &mut HashSet<String>) {
+    if let Some((_, name)) = cover_ref(body) {
+        out.insert(name.to_string());
+    }
     for c in BODY_REF.captures_iter(body) {
         out.insert(c[1].to_string());
     }
@@ -213,13 +239,16 @@ mod tests {
 
         let conn = open_in_memory().unwrap();
         let dir = tempfile::tempdir().unwrap();
-        for name in ["live.png", "trashed.png", "old-version.png", "orphan.png"] {
+        for name in ["live.png", "cover.png", "trashed.png", "old-version.png", "orphan.png"] {
             fs::write(dir.path().join(name), PNG).unwrap();
         }
 
         let live = crate::repo::notes::create(
             &conn,
-            &CreateNote { title: "Viva".into(), body: r#"![a](attachments/live.png "Título")"#.into(), folder_id: None },
+            &CreateNote { title: "Viva".into(), body: r#"---
+cover: "attachments/cover.png"
+---
+![a](attachments/live.png "Título")"#.into(), folder_id: None },
         )
         .unwrap();
         let trashed = crate::repo::notes::create(
@@ -237,6 +266,7 @@ mod tests {
 
         let removed = prune_orphans(&conn, dir.path()).unwrap();
         assert_eq!(removed, vec!["orphan.png".to_string()]);
+        assert!(dir.path().join("cover.png").exists());
         assert!(dir.path().join("live.png").exists());
         assert!(dir.path().join("trashed.png").exists());
         assert!(dir.path().join("old-version.png").exists());
