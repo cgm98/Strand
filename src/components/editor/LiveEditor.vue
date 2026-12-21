@@ -6,16 +6,17 @@
 // - menú contextual (clic derecho) con formato, párrafo e insertar;
 // - los enlaces renderizados se siguen con un clic (Ctrl+clic siempre);
 // - pegar o arrastrar imágenes las guarda como adjunto.
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { h, render, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { EditorState, Transaction, type TransactionSpec, type StateEffect } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, placeholder, highlightActiveLine } from "@codemirror/view";
 import { isolateHistory, history, historyKeymap, defaultKeymap, indentWithTab, undo, redo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
-import { GripVertical, ArrowUp, ArrowDown, CopyPlus } from "lucide-vue-next";
+import { type LucideIcon, Columns2, Images, Superscript, GripVertical, ArrowUp, ArrowDown, CopyPlus } from "lucide-vue-next";
 import { layoutSource } from "../../lib/layouts";
 import { footnoteChange } from "./footnotes";
 import { documentBlocks, selectedBlocks, blockChange } from "./blockActions";
 import { api } from "../../lib/api";
+import { calloutIcons, type CalloutKind } from "./calloutIcons";
 import { callouts, readCallout } from "../../lib/callouts";
 import {
   codeFolding,
@@ -66,8 +67,8 @@ import {
   Workflow,
 } from "lucide-vue-next";
 import { isImageFile, pickImageFiles, serializeImage, uploadImages } from "../../lib/images";
-import { liveDecorations, liveModeEffect, focusEffect } from "./liveDecorations";
-import { previewBlocks, selectionTouches } from "./liveDocument";
+import { previewStart, liveDecorations, liveModeEffect, focusEffect } from "./liveDecorations";
+import { insideFormula, previewBlocks, selectionTouches } from "./liveDocument";
 import {
   copySelection,
   currentBlock,
@@ -123,7 +124,7 @@ const wrapper = ref<HTMLElement>();
 const host = ref<HTMLElement>();
 const uploading = ref(false);
 const bubble = reactive({ visible: false, x: 0, y: 0 });
-const plus = reactive({ visible: false, top: 0, line: 1 });
+const plus = reactive({ canInsert: true, visible: false, top: 0, line: 1 });
 const sessions = new Map<string, { state: EditorState; scroll: number }>();
 let view: EditorView | undefined;
 let currentId = "";
@@ -134,6 +135,7 @@ const external = Transaction.addToHistory.of(false);
 // ---------- Menú «/» ----------
 
 interface SlashCommand {
+  icon: LucideIcon;
   label: string;
   detail: string;
   keywords: string;
@@ -148,36 +150,55 @@ function footnote(editor: EditorView) {
   editor.focus();
 }
 const slashCommands: SlashCommand[] = [
-  { label: "Texto", detail: "Párrafo normal", keywords: "texto parrafo p", run: block("paragraph") },
-  { label: "Título 1", detail: "Encabezado grande", keywords: "titulo h1 encabezado", run: block("h1") },
-  { label: "Título 2", detail: "Encabezado mediano", keywords: "titulo h2 encabezado", run: block("h2") },
-  { label: "Título 3", detail: "Encabezado pequeño", keywords: "titulo h3 encabezado", run: block("h3") },
-  { label: "Lista", detail: "Lista con viñetas", keywords: "lista vinetas ul bullet", run: block("bullet") },
-  { label: "Lista numerada", detail: "1, 2, 3…", keywords: "lista numerada ol ordenada", run: block("ordered") },
-  { label: "Tarea", detail: "Casilla para marcar", keywords: "tarea casilla todo checkbox", run: block("task") },
-  { label: "Cita", detail: "Bloque de cita", keywords: "cita quote", run: block("quote") },
+  { icon: Type, label: "Texto", detail: "Párrafo normal", keywords: "texto parrafo p", run: block("paragraph") },
+  { icon: Heading1, label: "Título 1", detail: "Encabezado grande", keywords: "titulo h1 encabezado", run: block("h1") },
+  { icon: Heading2, label: "Título 2", detail: "Encabezado mediano", keywords: "titulo h2 encabezado", run: block("h2") },
+  { icon: Heading3, label: "Título 3", detail: "Encabezado pequeño", keywords: "titulo h3 encabezado", run: block("h3") },
+  { icon: List, label: "Lista", detail: "Lista con viñetas", keywords: "lista vinetas ul bullet", run: block("bullet") },
+  { icon: ListOrdered, label: "Lista numerada", detail: "1, 2, 3…", keywords: "lista numerada ol ordenada", run: block("ordered") },
+  { icon: ListChecks, label: "Tarea", detail: "Casilla para marcar", keywords: "tarea casilla todo checkbox", run: block("task") },
+  { icon: Quote, label: "Cita", detail: "Bloque de cita", keywords: "cita quote", run: block("quote") },
   ...Object.entries(callouts).map(([kind, [label]]) => ({
+    icon: calloutIcons[kind as CalloutKind],
     label,
     detail: "Aviso destacado",
     keywords: "callout aviso " + kind + " " + normalize(label),
     run: (editor: EditorView) => insertBlock(editor, "> [!" + kind.toUpperCase() + "]\n> "),
   })),
-  { label: "Columnas", detail: "Dos columnas de Markdown", keywords: "columnas layout", run: columns },
-  { label: "Galería", detail: "Selecciona varias imágenes", keywords: "galeria imagenes fotos", run: () => void pickImages(true) },
-  { label: "Nota al pie", detail: "Referencia y definición", keywords: "pie footnote referencia", run: footnote },
-  { label: "Imagen", detail: "Desde un archivo", keywords: "imagen foto img", run: () => void pickImages() },
-  { label: "Tabla", detail: "Tabla editable", keywords: "tabla table", run: (v) => insertTemplate(v, "table") },
-  { label: "Código", detail: "Bloque de código", keywords: "codigo code", run: (v) => insertTemplate(v, "code") },
-  { label: "Fórmula", detail: "Matemáticas con LaTeX", keywords: "formula matematica latex katex", run: (v) => insertTemplate(v, "math") },
-  { label: "Diagrama", detail: "Mermaid", keywords: "diagrama mermaid grafico flujo", run: (v) => insertTemplate(v, "mermaid") },
-  { label: "Separador", detail: "Línea horizontal", keywords: "separador linea hr divisor", run: (v) => insertTemplate(v, "rule") },
-  { label: "Enlace a nota", detail: "[[Otra nota]]", keywords: "enlace nota wikilink", run: insertWikiLink },
+  { icon: Columns2, label: "Columnas", detail: "Dos columnas de Markdown", keywords: "columnas layout", run: columns },
+  { icon: Images, label: "Galería", detail: "Selecciona varias imágenes", keywords: "galeria imagenes fotos", run: () => void pickImages(true) },
+  { icon: Superscript, label: "Nota al pie", detail: "Referencia y definición", keywords: "pie footnote referencia", run: footnote },
+  { icon: ImagePlus, label: "Imagen", detail: "Desde un archivo", keywords: "imagen foto img", run: () => void pickImages() },
+  { icon: Table2, label: "Tabla", detail: "Tabla editable", keywords: "tabla table", run: (v) => insertTemplate(v, "table") },
+  { icon: SquareCode, label: "Bloque de código", detail: "Código con resaltado", keywords: "codigo code", run: (v) => insertTemplate(v, "code") },
+  { icon: Sigma, label: "Fórmula", detail: "Matemáticas con LaTeX", keywords: "formula matematica latex katex", run: (v) => insertTemplate(v, "math") },
+  {
+    icon: Workflow,
+    label: "Diagrama Mermaid",
+    detail: "Diagrama de flujo",
+    keywords: "diagrama mermaid grafico flujo",
+    run: (v) => insertTemplate(v, "mermaid"),
+  },
+  { icon: Minus, label: "Separador", detail: "Línea horizontal", keywords: "separador linea hr divisor", run: (v) => insertTemplate(v, "rule") },
+  { icon: Link2, label: "Enlace a nota", detail: "[[Otra nota]]", keywords: "enlace nota wikilink", run: insertWikiLink },
 ];
 function normalize(s: string) {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+const iconCache = new Map<LucideIcon, Node>();
+function completionIcon(item: Completion) {
+  const icon = slashCommands.find((c) => c.label === item.label && item.type === "keyword")?.icon ?? FileText;
+  if (!iconCache.has(icon)) {
+    const root = document.createElement("span");
+    render(h(icon, { size: 16, class: "ctx-icon", "aria-hidden": "true" }), root);
+    iconCache.set(icon, root.firstChild!.cloneNode(true));
+    render(null, root);
+  }
+  return iconCache.get(icon)!.cloneNode(true);
+}
 function completions(context: CompletionContext) {
+  if (insideFormula(context.state.doc, context.pos)) return null;
   const wiki = context.matchBefore(/\[\[[^\]\n]*/);
   if (wiki)
     return {
@@ -195,16 +216,16 @@ function completions(context: CompletionContext) {
     };
   // «/» solo al principio de una línea (o tras espacios), como en Notion.
   const slash = context.matchBefore(/\/[\p{L}\d ]*$/u);
-  if (!slash || context.state.sliceDoc(context.state.doc.lineAt(slash.from).from, slash.from).trim()) return null;
+  if (!slash || insideCode(context.state, context.pos) || context.state.sliceDoc(context.state.doc.lineAt(slash.from).from, slash.from).trim()) return null;
   const query = normalize(slash.text.slice(1).trim());
   return {
     from: slash.from,
     filter: false,
     options: slashCommands
-      .filter((c) => !query || normalize(c.label + " " + c.keywords).includes(query))
+      .filter((c) => !query || (" " + normalize(c.label + " " + c.keywords + " " + c.detail)).includes(" " + query))
       .map((c): Completion => ({
         label: c.label,
-        detail: c.detail,
+
         type: "keyword",
         apply: (editor, _c, from, to) => {
           editor.dispatch({ changes: { from, to }, selection: { anchor: from } });
@@ -365,12 +386,14 @@ function previewLink(element: HTMLElement | null) {
 function blocksAt(editor: EditorView, pos: number) {
   const { state } = editor;
   const { blocks, index, group } = selectedBlocks(state, pos);
-  function apply(destination: number | "duplicate") {
+  function apply(destination: number | "duplicate", moving = false) {
     if (state.doc !== editor.state.doc || !editor.dom.isConnected) return;
     const spec = blockChange(state, blocks, index, destination);
     if (spec) {
-      editor.dispatch(spec);
-      editor.focus();
+      // Mantener la vista previa al soltar. Enfocar el contenido revela el Markdown.
+      if (moving) editor.contentDOM.blur();
+      editor.dispatch({ ...spec, annotations: isolateHistory.of("full") });
+      if (!moving) editor.focus();
     }
   }
   return { blocks, index, apply, state, group };
@@ -404,10 +427,21 @@ function blockActions(editor: EditorView, pos: number): MenuEntry[] {
 
 let drag: ReturnType<typeof blocksAt> | undefined;
 const dropTop = ref<number>();
-let destination = -1;
+const ghost = reactive({ active: false, x: 0, y: 0, text: "" });
+let destination = -1,
+  startX = 0,
+  startY = 0,
+  pointer = -1,
+  scrollFrame = 0;
+function gripPosition(target: HTMLElement) {
+  const preview = target.closest<HTMLElement>(".cm-live-preview");
+  return (preview && previewStart(preview)) ?? view!.state.doc.line(Math.min(plus.line, view!.state.doc.lines)).from;
+}
 function startDrag(e: PointerEvent) {
-  if (!view || e.button !== 0) return;
-  const pos = view.state.doc.line(Math.min(plus.line, view.state.doc.lines)).from;
+  const grip = (e.target as Element).closest<HTMLElement>(".block-grip,.cm-live-preview .card-grip");
+  if (!grip || !view || e.button !== 0 || drag || props.sourceMode) return;
+  e.preventDefault();
+  const pos = gripPosition(grip);
   if (e.shiftKey) {
     const blocks = documentBlocks(view.state);
     const end = blocks.find((b) => pos >= b.from && pos <= b.to);
@@ -419,56 +453,138 @@ function startDrag(e: PointerEvent) {
     view.focus();
     return;
   }
-  drag = blocksAt(view, pos);
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  const current = blocksAt(view, pos);
+  if (current.index < 0) return;
+  drag = current;
+  startX = e.clientX;
+  startY = e.clientY;
+  pointer = e.pointerId;
+  destination = current.index;
+  const line = view.state.doc.lineAt(current.blocks[current.index].from).text.trim();
+  const fence = /^(?:`{3,}|~{3,})\s*(\S*)/.exec(line);
+  ghost.text = current.group.length
+    ? current.group.length + " bloques"
+    : fence
+      ? fence[1] === "mermaid"
+        ? "Diagrama Mermaid"
+        : "Código · " + (fence[1] || "Texto plano")
+      : line.slice(0, 54);
+  wrapper.value!.setPointerCapture(pointer);
+  window.addEventListener("keydown", cancelKey, true);
+  window.addEventListener("blur", cancelDrag);
+}
+function cancelKey(e: KeyboardEvent) {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    endDrag();
+  }
+}
+function cancelDrag() {
+  endDrag();
 }
 function moveDrag(e: PointerEvent) {
-  if (!drag || !view || !wrapper.value || drag.index < 0 || drag.state.doc !== view.state.doc) return;
+  if (!drag || e.pointerId !== pointer) return;
+  if (!ghost.active && Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return;
+  ghost.active = true;
+  ghost.x = e.clientX;
+  ghost.y = e.clientY;
+  if (!scrollFrame) scrollFrame = requestAnimationFrame(updateDrop);
+}
+function updateDrop() {
+  scrollFrame = 0;
+  if (!drag || !view || !wrapper.value || drag.state.doc !== view.state.doc) return endDrag();
+  const canvas = scrollElement();
+  if (canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const delta = Math.max(-16, Math.min(16, Math.min(0, ghost.y - rect.top - 52) / 3 + Math.max(0, ghost.y - rect.bottom + 52) / 3));
+    if (delta && ghost.x >= rect.left && ghost.x <= rect.right) {
+      const before = canvas.scrollTop;
+      canvas.scrollTop += delta;
+      if (before !== canvas.scrollTop) scrollFrame = requestAnimationFrame(updateDrop);
+    }
+  }
   const bounds = wrapper.value.getBoundingClientRect();
-  const y = e.clientY - view.documentTop;
+  if (ghost.x < bounds.left - 45 || ghost.x > bounds.right + 12) {
+    dropTop.value = undefined;
+    return;
+  }
+  const y = ghost.y - view.documentTop;
   const { blocks, index } = drag;
-  let slot = 0;
-  let end = blocks.length;
+  let slot = 0,
+    end = blocks.length;
   while (slot < end) {
-    const mid = Math.floor((slot + end) / 2);
-    const block = blocks[mid];
+    const mid = Math.floor((slot + end) / 2),
+      block = blocks[mid];
     const center = (view.lineBlockAt(block.from).top + view.lineBlockAt(block.to).bottom) / 2;
     if (y < center) end = mid;
     else slot = mid + 1;
   }
   destination = slot > index ? slot - 1 : slot;
-  const top = slot < blocks.length ? view.lineBlockAt(blocks[slot].from).top : view.lineBlockAt(blocks[slot - 1].to).bottom;
+  const before = slot ? view.lineBlockAt(blocks[slot - 1].to).bottom : undefined;
+  const after = slot < blocks.length ? view.lineBlockAt(blocks[slot].from).top : undefined;
+  const top = before === undefined ? after! : after === undefined ? before : (before + after) / 2;
   dropTop.value = destination === index ? undefined : view.documentTop + top - bounds.top;
 }
 function endDrag(e?: PointerEvent) {
+  if (!drag || (e && pointer !== e.pointerId)) return;
   const current = drag;
+  const moving = ghost.active;
+  if (e && moving && current.state.doc === view?.state.doc) {
+    ghost.x = e.clientX;
+    ghost.y = e.clientY;
+    cancelAnimationFrame(scrollFrame);
+    updateDrop();
+  }
   drag = undefined;
-  const moved = dropTop.value !== undefined;
+  cancelAnimationFrame(scrollFrame);
+  scrollFrame = 0;
+  window.removeEventListener("keydown", cancelKey, true);
+  window.removeEventListener("blur", cancelDrag);
+  if (wrapper.value?.hasPointerCapture(pointer)) wrapper.value.releasePointerCapture(pointer);
+  pointer = -1;
+  ghost.active = false;
+  const valid = dropTop.value !== undefined;
   dropTop.value = undefined;
-  if (!current || !e || !view || !wrapper.value || current.state.doc !== view.state.doc) return;
-  const bounds = wrapper.value.getBoundingClientRect();
-  if (e.clientX < bounds.left - 40 || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom) return;
-  if (moved) current.apply(destination);
-  else if (current.index >= 0) menu.openAt(e.clientX, e.clientY, blockActions(view, current.blocks[current.index].from));
+  if (!e || !view || !wrapper.value || current.state.doc !== view.state.doc) return;
+  if (!moving) {
+    menu.openAt(e.clientX, e.clientY, blockActions(view, current.blocks[current.index].from));
+    return;
+  }
+  plus.visible = false;
+  const bounds = (scrollElement() ?? wrapper.value).getBoundingClientRect();
+  if (valid && e.clientY >= bounds.top && e.clientY <= bounds.bottom) current.apply(destination, true);
+}
+function keyboardGrip(e: MouseEvent) {
+  if (!view || e.detail !== 0) return;
+  const grip = (e.target as Element).closest<HTMLElement>(".block-grip,.cm-live-preview .card-grip");
+  if (!grip) return;
+  const rect = grip.getBoundingClientRect();
+  menu.openAt(rect.left, rect.bottom + 4, blockActions(view, gripPosition(grip)));
 }
 function onMouseMove(e: MouseEvent) {
-  if (drag || (e.target as HTMLElement).closest(".line-plus")) return;
-  previewLink((e.target as HTMLElement).closest("[data-note-link]"));
+  const target = e.target as HTMLElement;
+  if (drag || target.closest(".line-plus")) return;
+  previewLink(target.closest("[data-note-link]"));
   if (!view || !wrapper.value || props.sourceMode) return;
-  const pos = view.posAtCoords({ x: Math.max(e.clientX, view.contentDOM.getBoundingClientRect().left + 4), y: e.clientY }, false);
-  const line = view.state.doc.lineAt(pos);
-  const coords = view.coordsAtPos(line.from, 1);
-  if (!coords) return;
   const top = wrapper.value.getBoundingClientRect().top;
+  // Un widget puede reemplazar muchas líneas y carecer de coordenadas de cursor.
+  const block = view.lineBlockAtHeight(e.clientY - view.documentTop);
+  const preview = target.closest<HTMLElement>(".cm-live-preview");
+  const pos = (preview && previewStart(preview)) ?? block.from;
+  const line = view.state.doc.lineAt(pos);
+  const bounds = view.lineBlockAt(pos);
   plus.line = line.number;
-  plus.top = coords.top - top + (coords.bottom - coords.top) / 2 - 12;
-  plus.visible = true;
+  plus.canInsert = !!preview || !insideFormula(view.state.doc, pos);
+  plus.top = view.documentTop + bounds.top - top + Math.min(20, bounds.height / 2) - 12;
+  plus.visible = bounds.height > 0;
 }
-
 function onPlus() {
-  if (view) openInsertMenuAt(view, plus.line);
+  if (!view) return;
+  const pos = view.state.doc.line(Math.min(plus.line, view.state.doc.lines)).from;
+  const block = documentBlocks(view.state).find((b) => b.from <= pos && b.to >= pos);
+  openInsertMenuAt(view, view.state.doc.lineAt(block?.to ?? pos).number);
 }
-
 // ---------- Menú contextual ----------
 
 function blockItems(editor: EditorView): MenuEntry[] {
@@ -542,18 +658,14 @@ function editorMenu(event: MouseEvent, editor: EditorView) {
     { label: "Convertir en", icon: Repeat, children: blockItems(editor) },
     {
       label: "Insertar",
+      disabled: insideFormula(editor.state.doc, editor.state.selection.main.head),
       icon: Plus,
-      children: [
-        { icon: ImagePlus, label: uploading.value ? "Subiendo imagen…" : "Imagen…", disabled: uploading.value, action: () => pickImages() },
-        { label: "Columnas", action: () => columns(editor) },
-        { label: "Galería", action: () => pickImages(true) },
-        { label: "Nota al pie", action: () => footnote(editor) },
-        { label: "Tabla", icon: Table2, action: () => insertTemplate(editor, "table") },
-        { label: "Bloque de código", icon: SquareCode, action: () => insertTemplate(editor, "code") },
-        { label: "Fórmula", icon: Sigma, action: () => insertTemplate(editor, "math") },
-        { label: "Diagrama Mermaid", icon: Workflow, action: () => insertTemplate(editor, "mermaid") },
-        { label: "Separador", icon: Minus, action: () => insertTemplate(editor, "rule") },
-      ],
+      children: slashCommands.map((c) => ({
+        icon: c.icon,
+        label: c.label,
+        disabled: uploading.value && (c.icon === Images || c.icon === ImagePlus),
+        action: () => c.run(editor),
+      })),
     },
     "separator",
     { label: "Deshacer", icon: Undo2, shortcut: "Ctrl+Z", action: () => (undo(editor), editor.focus()) },
@@ -680,7 +792,13 @@ function createState(id: string, content: string) {
       placeholder("Escribe algo, o pulsa «/» para insertar títulos, listas, imágenes, tablas…"),
       liveDecorations,
       exitPastedBlock,
-      autocompletion({ override: [completions], icons: false }),
+      autocompletion({
+        override: [completions],
+        icons: false,
+        activateOnTypingDelay: 60,
+        optionClass: () => "ctx-item",
+        addToOptions: [{ position: 20, render: completionIcon }],
+      }),
       keymap.of([
         { key: "Mod-k", run: (v) => (insertLink(v), true) },
         { key: "Mod-b", run: (v) => (toggleWrap(v, "**"), true) },
@@ -735,7 +853,12 @@ function createState(id: string, content: string) {
         paste: (event, editor) => {
           if (!hasImage(event.clipboardData?.files)) {
             const text = event.clipboardData?.getData("text/plain") ?? "";
-            if (!looksLikeAsciiArt(text) || insideCode(editor.state, editor.state.selection.main.from)) return false;
+            if (
+              !looksLikeAsciiArt(text) ||
+              insideFormula(editor.state.doc, editor.state.selection.main.from) ||
+              insideCode(editor.state, editor.state.selection.main.from)
+            )
+              return false;
             event.preventDefault();
             pasteAsCodeBlock(editor, text);
             return true;
@@ -826,6 +949,7 @@ function sync() {
 }
 
 const onCanvasScroll = () => {
+  if (!drag) plus.visible = false;
   hidePreview();
   updateBubble();
 };
@@ -843,6 +967,7 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  endDrag();
   hidePreview();
   cancelAnimationFrame(frame);
   scrollElement()?.removeEventListener("scroll", onCanvasScroll);
@@ -887,7 +1012,15 @@ defineExpose({
     ref="wrapper"
     class="live-editor"
     :class="{ 'live-editor-source': sourceMode }"
-    @click.capture="onLayoutLink"
+    @click.capture="
+      keyboardGrip($event);
+      onLayoutLink($event);
+    "
+    @pointerdown.capture="startDrag"
+    @pointermove="moveDrag"
+    @pointerup="endDrag"
+    @pointercancel="endDrag()"
+    @lostpointercapture.self="endDrag()"
     @mousemove="onMouseMove"
     @mouseleave="
       plus.visible = false;
@@ -896,7 +1029,7 @@ defineExpose({
     @keydown.esc="hidePreview"
   >
     <button
-      v-show="plus.visible && !sourceMode"
+      v-show="plus.visible && plus.canInsert && !sourceMode"
       type="button"
       class="line-plus"
       :style="{ top: plus.top + 'px' }"
@@ -908,25 +1041,26 @@ defineExpose({
       <Plus :size="16" aria-hidden="true" />
     </button>
     <button
-      v-show="(plus.visible || drag) && !sourceMode"
+      v-show="plus.visible && !sourceMode"
       class="line-plus block-grip"
       type="button"
       :style="{ top: plus.top + 'px' }"
       title="Arrastra para mover. Mayús + clic selecciona hasta este bloque"
       aria-label="Acciones del bloque"
-      @pointerdown.prevent="startDrag"
-      @pointermove="moveDrag"
-      @pointerup="endDrag"
-      @pointercancel="endDrag()"
-      @click="
-        (e) => {
-          if (e.detail === 0 && view) menu.open(e, blockActions(view, view.state.selection.main.head));
-        }
-      "
     >
       <GripVertical :size="15" />
     </button>
     <div v-if="dropTop !== undefined" class="drop-rule" :style="{ top: dropTop + 'px' }"></div>
+    <Teleport to="body"
+      ><div
+        v-if="ghost.active"
+        class="drag-preview"
+        aria-hidden="true"
+        :style="{ left: 'clamp(8px,' + (ghost.x + 14) + 'px,100vw - 242px)', top: 'clamp(8px,' + (ghost.y + 14) + 'px,100vh - 46px)' }"
+      >
+        <GripVertical :size="15" /><span>{{ ghost.text }}</span>
+      </div></Teleport
+    >
     <div ref="host"></div>
 
     <Teleport to="body">

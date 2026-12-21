@@ -1,6 +1,6 @@
 import { layoutType } from "../../lib/layouts";
-import { parseMarkdown } from "../../lib/markdown";
-import { EditorState } from "@codemirror/state";
+import { inlineMathRanges, parseMarkdown } from "../../lib/markdown";
+import { EditorState, type Text } from "@codemirror/state";
 
 export interface PreviewBlock {
   from: number;
@@ -54,6 +54,39 @@ export function previewBlocks(source: string): PreviewBlock[] {
     result.push({ from, to, source: source.slice(from, to), kind, code: token.content });
   }
   return result.sort((a, b) => a.from - b.from);
+}
+// La vista previa y los comandos deben usar las mismas posiciones de CodeMirror.
+const cache = new WeakMap<Text, { blocks: PreviewBlock[]; openMath?: number }>();
+function contextFor(doc: Text) {
+  const cached = cache.get(doc);
+  if (cached) return cached;
+  const source = doc.toString();
+  const blocks = previewBlocks(source);
+  // Markdown-it deja como texto los delimitadores todavía sin cerrar.
+  let openMath: number | undefined;
+  let index = 0;
+  for (const match of source.matchAll(/^ {0,3}(?:\$\$|\\\[)[ \t]*$/gm)) {
+    const from = match.index!;
+    while (index < blocks.length && blocks[index].to < from) index++;
+    if (!blocks[index] || blocks[index].from > from) {
+      openMath = from;
+      break;
+    }
+  }
+  const context = { blocks, openMath };
+  cache.set(doc, context);
+  return context;
+}
+export function editorBlocks(doc: Text) {
+  return contextFor(doc).blocks;
+}
+export function insideFormula(doc: Text, pos: number) {
+  const { blocks, openMath } = contextFor(doc);
+  const block = blocks.find((b) => b.from <= pos && pos <= b.to);
+  if (block) return block.kind === "math";
+  if (openMath !== undefined && pos >= openMath) return true;
+  const line = doc.lineAt(pos);
+  return inlineMathRanges(line.text).some((r) => line.from + r.from < pos && pos < line.from + r.to);
 }
 export function selectionTouches(state: EditorState, from: number, to: number): boolean {
   return state.selection.ranges.some((range) => range.from <= to && range.to >= from);

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { previewBlocks } from "./liveDocument";
+import { EditorState } from "@codemirror/state";
+import { insideFormula, previewBlocks } from "./liveDocument";
 
 describe("previewBlocks", () => {
   test("detecta una tabla de nivel superior", () => {
@@ -45,4 +46,27 @@ describe("previewBlocks", () => {
     const blocks = previewBlocks("```bash\necho sin cerrar");
     expect(blocks).toHaveLength(0);
   });
+});
+
+for (const [start, end] of [
+  ["$$", "$$"],
+  ["\\[", "\\]"],
+  ["~~~latex", "~~~"],
+  ["~~~math", "~~~"],
+  ["~~~tex", "~~~"],
+]) {
+  test("suprime comandos solo dentro de " + start, () => {
+    const doc = EditorState.create({ doc: ["Texto", start, "", "/mer", end, "", "/tabla"].join("\n") }).doc;
+    expect(insideFormula(doc, doc.line(3).from)).toBe(true);
+    expect(insideFormula(doc, doc.line(4).to)).toBe(true);
+    expect(insideFormula(doc, doc.line(6).from)).toBe(false);
+    expect(insideFormula(doc, doc.line(7).to)).toBe(false);
+  });
+}
+test("reconoce fórmulas en línea y delimitadores pendientes fuera de código", () => {
+  const doc = EditorState.create({ doc: "~~~js\n$$\n~~~\n\n$1/2$\n\n$$\n/" }).doc;
+  expect(insideFormula(doc, doc.line(4).from)).toBe(false);
+  expect(insideFormula(doc, doc.line(5).from + 3)).toBe(true);
+  expect(insideFormula(doc, doc.line(5).to)).toBe(false);
+  expect(insideFormula(doc, doc.length)).toBe(true);
 });

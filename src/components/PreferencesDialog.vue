@@ -6,6 +6,7 @@ import { Plug, Unplug } from "lucide-vue-next";
 import { AUTOSAVE_DELAYS, usePreferences } from "../composables/usePreferences";
 import { api, errorMessage, type McpClientStatus } from "../lib/api";
 import Modal from "./Modal.vue";
+import GithubSettings from "./GithubSettings.vue";
 
 const emit = defineEmits<{ (e: "close"): void }>();
 const preferences = usePreferences();
@@ -92,6 +93,7 @@ onMounted(loadClients);
       </div>
     </section>
 
+    <section class="pref-section"><GithubSettings /></section>
     <section class="pref-section" aria-labelledby="pref-mcp">
       <h3 id="pref-mcp">Conectar con IA</h3>
       <p class="pref-help">

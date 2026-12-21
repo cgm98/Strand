@@ -399,7 +399,7 @@ const extraActions = [
   { id: "templates", label: "Tipos y plantillas", icon: Files, action: () => (dialog.value = "templates") },
   { id: "quick", label: "Nota rápida", icon: NotebookPen, action: quick },
   { id: "media", label: "Archivos y grabaciones", icon: Mic, action: () => media() },
-  { id: "git", label: "Historial Git local", icon: GitBranch, action: () => noteDialog("git") },
+  { id: "git", label: "Historial Git y GitHub", icon: GitBranch, action: () => noteDialog("git") },
   { id: "lock", label: "Proteger o desbloquear nota", icon: LockKeyhole, action: () => noteDialog("lock") },
 ];
 const menuActions = [
@@ -701,7 +701,13 @@ const noteCount = computed(() => store.summaries.length);
     <PreferencesDialog v-if="dialog === 'preferences'" @close="dialog = ''" />
     <TemplateDialog v-if="dialog === 'templates'" @close="dialog = ''" @create="newFromDialog" />
     <ProtectedNote v-if="dialog === 'lock' && current" :key="current.id" :note="current" @close="dialog = ''" @saved="stored" />
-    <GitHistory v-if="dialog === 'git' && current" :note="current" @close="dialog = ''" @copy="(text) => newFromDialog(current!.title + ' · copia', text)" />
+    <GitHistory
+      v-if="dialog === 'git' && current"
+      :key="current?.id"
+      :note="current"
+      @close="dialog = ''"
+      @copy="(text) => newFromDialog(current!.title + ' · copia', text)"
+    />
     <MediaLibrary
       v-if="dialog === 'media'"
       :can-insert="!!current && !locked"

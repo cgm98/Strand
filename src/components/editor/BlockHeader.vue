@@ -5,9 +5,9 @@
 // También la usa MermaidRenderer.vue (slot «extra» para «Ampliar»): antes tenía
 // su propia barra con el mismo marcado y el mismo CSS copiado a mano.
 import { onBeforeUnmount, ref } from "vue";
-import hljs from "highlight.js/lib/common";
+import LanguagePicker from "./LanguagePicker.vue";
 import { useToast } from "../../composables/useToast";
-import { Check, Copy, Pencil, Trash2, WrapText, ListOrdered, ChevronDown, ChevronRight } from "lucide-vue-next";
+import { GripVertical, Check, Copy, Pencil, Trash2, WrapText, ListOrdered, ChevronDown, ChevronRight } from "lucide-vue-next";
 
 const props = defineProps<{ codeBlock?: boolean; label?: string; copyText: string; copyTitle?: string; editTitle?: string; removeTitle?: string }>();
 const emit = defineEmits<{
@@ -18,7 +18,7 @@ const emit = defineEmits<{
   (e: "edit"): void;
   (e: "remove"): void;
 }>();
-const languages = hljs.listLanguages().sort();
+
 const numbers = ref(false);
 const wrap = ref(false);
 const collapsed = ref(false);
@@ -42,6 +42,7 @@ async function copy() {
 
 <template>
   <div class="cm-block-header" role="toolbar" aria-label="Acciones del bloque">
+    <button type="button" class="card-grip" aria-label="Mover bloque" title="Arrastra para mover o pulsa para ver acciones"><GripVertical :size="16" /></button>
     <button
       v-if="codeBlock"
       type="button"
@@ -54,17 +55,7 @@ async function copy() {
     >
       <component :is="collapsed ? ChevronRight : ChevronDown" :size="15" />
     </button>
-    <select
-      v-if="codeBlock && label !== undefined"
-      class="cm-language"
-      aria-label="Lenguaje del código"
-      :value="label"
-      @change="emit('language', ($event.target as HTMLSelectElement).value)"
-    >
-      <option value="">Texto plano</option>
-      <option v-if="label && !languages.includes(label)" :value="label">{{ label }}</option>
-      <option v-for="name in languages" :key="name" :value="name">{{ name }}</option>
-    </select>
+    <LanguagePicker v-if="codeBlock && label !== undefined" :value="label" @choose="emit('language', $event)" />
     <span v-else-if="label" class="cm-block-label">{{ label }}</span>
     <span class="cm-block-spacer"></span>
     <slot name="extra" />
@@ -112,21 +103,8 @@ async function copy() {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 6px;
-}
-.cm-language {
-  min-width: 0;
-  max-width: 12em;
-  padding: 4px;
-  border: 0;
-  border-radius: 5px;
-  font: 12px var(--font-mono);
-  background: var(--surface);
-  color: var(--fg);
-  cursor: pointer;
-}
-.cm-language:hover {
-  background: var(--surface-2);
+  padding: 6px;
+  flex-wrap: wrap;
 }
 .cm-block-label {
   font-size: 11px;
@@ -140,7 +118,7 @@ async function copy() {
    «Ampliar») se vea idéntico a los que renderiza este propio componente: el
    contenido de un slot lleva el atributo de scope del padre, no el de aquí,
    así que un selector sin `:slotted()` no lo alcanzaría. */
-.cm-block-header button,
+.cm-block-header > button:not(.language-trigger),
 .cm-block-header :slotted(button) {
   display: inline-flex;
   align-items: center;
@@ -150,12 +128,12 @@ async function copy() {
   border-radius: 5px;
   color: var(--muted);
 }
-.cm-block-header button:hover,
+.cm-block-header > button:not(.language-trigger):hover,
 .cm-block-header :slotted(button:hover) {
   color: var(--fg);
   background: var(--surface-2);
 }
-.cm-block-header button.danger:hover,
+.cm-block-header > button:not(.language-trigger).danger:hover,
 .cm-block-header :slotted(button.danger:hover) {
   color: var(--danger);
 }

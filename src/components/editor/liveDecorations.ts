@@ -1,6 +1,6 @@
 // Portado de cogni-vault. Cambios: saneado con `sanitizeHtml` (admite imágenes
 // `attachment://`), widgets inline accesibles por teclado y rutas de import.
-import { StateField, StateEffect, Transaction, type EditorState, type Range, type Text } from "@codemirror/state";
+import { StateField, StateEffect, Transaction, type EditorState, type Range } from "@codemirror/state";
 import { EditorView, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
@@ -12,17 +12,21 @@ import { mountWidget, unmountWidget } from "./mountWidget";
 import { useToast } from "../../composables/useToast";
 import { renderMarkdown, inlineMathRanges } from "../../lib/markdown";
 import { sanitizeHtml } from "../../lib/sanitize";
-import { previewBlocks, selectionTouches } from "./liveDocument";
+import { editorBlocks, insideFormula, selectionTouches } from "./liveDocument";
 import { TableWidget } from "./tableWidget";
 import { ImageWidget } from "./imageWidget";
 import { changeFenceLanguage, fenceLanguage } from "./fenceLanguage";
-import { callouts, readCallout } from "../../lib/callouts";
+import CalloutPicker from "./CalloutPicker.vue";
+import type { CalloutKind } from "./calloutIcons";
+import { readCallout } from "../../lib/callouts";
 import { parseImage } from "../../lib/images";
 
-const blockCache = new WeakMap<Text, ReturnType<typeof previewBlocks>>();
 export const liveModeEffect = StateEffect.define<boolean>();
 export const focusEffect = StateEffect.define<boolean>();
 const headerEls = new WeakMap<HTMLElement, HTMLElement>();
+export function previewStart(element: HTMLElement) {
+  return previewMeta.get(element)?.from;
+}
 const previewMeta = new WeakMap<HTMLElement, { source: string; from: number; kind: string; inline: boolean }>();
 
 // Mismo criterio que `imageWidget.ts#remove`: si el bloque ocupa líneas completas,
@@ -209,20 +213,24 @@ class CalloutLabel extends WidgetType {
     return this.kind === other.kind && this.offset === other.offset;
   }
   toDOM(view: EditorView) {
-    const select = document.createElement("select");
-    select.className = "callout-label";
-    select.setAttribute("aria-label", "Tipo de aviso");
-    for (const [kind, [label, icon]] of Object.entries(callouts)) {
-      select.add(new Option(icon + " " + label, kind, false, kind === this.kind));
-    }
-    select.onchange = () => {
-      if (!select.isConnected) return;
-      const from = view.posAtDOM(select) + this.offset;
-      const to = from + this.kind.length;
-      if (view.state.sliceDoc(from, to).toLowerCase() !== this.kind) return;
-      view.dispatch({ changes: { from, to, insert: select.value.toUpperCase() }, annotations: isolateHistory.of("full") });
-    };
-    return select;
+    const host = document.createElement("span");
+    mountWidget(host, CalloutPicker, {
+      kind: this.kind,
+      onChoose: (kind: CalloutKind) => {
+        if (!host.isConnected) return;
+        const from = view.posAtDOM(host) + this.offset;
+        const to = from + this.kind.length;
+        if (view.state.sliceDoc(from, to).toLowerCase() !== this.kind) return;
+        view.dispatch({ changes: { from, to, insert: kind.toUpperCase() }, annotations: isolateHistory.of("full") });
+      },
+    });
+    return host;
+  }
+  destroy(dom: HTMLElement) {
+    unmountWidget(dom);
+  }
+  ignoreEvent() {
+    return true;
   }
 }
 
@@ -299,19 +307,20 @@ export const liveDecorations = StateField.define<{ decorations: DecorationSet; e
       if (effect.is(focusEffect)) focused = effect.value;
     }
     if (!tr.docChanged && !tr.selection && !tr.effects.length && syntaxTree(tr.state) === syntaxTree(tr.startState)) return value;
-    return { enabled, focused, decorations: enabled ? build(tr.state, focused) : Decoration.none };
+    return { enabled, focused, decorations: build(tr.state, focused, enabled) };
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
 
-function build(state: EditorState, focused: boolean): DecorationSet {
+function build(state: EditorState, focused: boolean, enabled = true): DecorationSet {
   const ranges: Range<Decoration>[] = [];
-  const source = state.doc.toString();
-  let blocks = blockCache.get(state.doc);
-  if (!blocks) {
-    blocks = previewBlocks(source);
-    blockCache.set(state.doc, blocks);
+  const cursor = state.selection.main.head;
+  if (focused && !state.doc.lineAt(cursor).length && insideFormula(state.doc, cursor)) {
+    ranges.push(Decoration.line({ class: "cm-formula-input" }).range(cursor));
   }
+  if (!enabled) return Decoration.set(ranges);
+  const source = state.doc.toString();
+  const blocks = editorBlocks(state.doc);
   const hidden: Array<[number, number]> = [];
   const add = (from: number, to: number, decoration: Decoration) => {
     if (to > from) ranges.push(decoration.range(from, to));
@@ -411,7 +420,7 @@ function build(state: EditorState, focused: boolean): DecorationSet {
         else add(from, to, Decoration.replace({ widget: new ImageWidget(source, from, to, false) }));
         return false;
       }
-      if (name === "FencedCode" && !blocks!.some((block) => block.from === from)) {
+      if (name === "FencedCode" && !blocks.some((block) => block.from === from)) {
         for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++)
           ranges.push(Decoration.line({ class: "cm-live-code-line" }).range(state.doc.line(n).from));
         if (!active(from, to)) {
@@ -449,7 +458,7 @@ function build(state: EditorState, focused: boolean): DecorationSet {
   });
   // Sintaxis propia de las notas, fuera de CommonMark; nunca dentro de código.
   const outsideCode = (from: number, to: number) =>
-    !isHidden(from, to) && !code.some(([a, b]) => from < b && to > a) && !blocks!.some((b) => from >= b.from && to <= b.to);
+    !isHidden(from, to) && !code.some(([a, b]) => from < b && to > a) && !blocks.some((b) => from >= b.from && to <= b.to);
   if (source.includes("[^"))
     for (const [id, entry] of footnoteLinks(source, outsideCode)) {
       const target = entry.definition;

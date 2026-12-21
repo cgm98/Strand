@@ -229,7 +229,7 @@ fn git(dir: &Path, args: &[&str]) -> AppResult<String> {
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
-fn version(dir: &Path, id: &str, body: &str, action: &str) -> AppResult<String> {
+pub(crate) fn version(dir: &Path, id: &str, body: &str, action: &str) -> AppResult<String> {
     let key = BASE64.encode(id).replace('/', "_").replace('+', "-");
     if key.is_empty() || key.len() > 180 {
         return Err(AppError::validation("Identificador no válido"));

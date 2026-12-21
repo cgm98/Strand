@@ -5,6 +5,7 @@ pub mod db;
 pub mod error;
 mod mcp_clients;
 mod library;
+mod github;
 mod protection;
 pub mod models;
 pub mod repo;
@@ -43,6 +44,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             library::library_entries,library::media_bytes,library::list_media,library::media_text,
             library::open_capture,library::capture_shortcut,library::note_git,
+            github::github_verify,github::github_publish,
             protection::protected_save,protection::protected_read,
             commands::get_app_info,
             commands::list_folders,

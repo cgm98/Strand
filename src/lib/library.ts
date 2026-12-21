@@ -35,6 +35,7 @@ export type Filter = ReturnType<typeof emptyFilter>;
 export type Field = { name: string; type: string; options: string };
 export type Template = { name: string; icon: string; body: string; fields: Field[] };
 const defaults = {
+  github: null as import("./api").GithubTarget | null,
   panel: false,
   width: 302,
   tree: 252,

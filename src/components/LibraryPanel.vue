@@ -1,9 +1,27 @@
 <script setup lang="ts">
 import { computed, ref, reactive, watch } from "vue";
-import { Pin, Star, SlidersHorizontal, LockKeyhole, Plus, Trash2, Expand, Shrink, X, ChevronLeft, ChevronRight } from "lucide-vue-next";
+import {
+  List,
+  LayoutGrid,
+  Table2,
+  Columns3,
+  CalendarDays,
+  Pin,
+  Star,
+  SlidersHorizontal,
+  LockKeyhole,
+  Plus,
+  Trash2,
+  Expand,
+  Shrink,
+  X,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-vue-next";
 import { library, layouts, categories, emptyFilter, filterCards, dateKey, mark, type Card } from "../lib/library";
 import { imageUrl } from "../lib/images";
 import { useNotesStore } from "../stores/notes";
+const viewIcons = { Lista: List, Galería: LayoutGrid, Tabla: Table2, Tablero: Columns3, Calendario: CalendarDays };
 const props = defineProps<{ cards: Card[]; active: string | null; wide: boolean }>();
 const emit = defineEmits<{ open: [id: string]; expand: []; create: []; close: [] }>();
 const store = useNotesStore();
@@ -92,12 +110,14 @@ watch(
     </header>
     <div class="controls">
       <input v-model="filter.query" type="search" placeholder="Filtrar por título, extracto o etiqueta" aria-label="Filtrar biblioteca" />
-      <select v-model="filter.category" aria-label="Colección">
+      <select v-model="filter.category" class="full" aria-label="Colección">
         <option v-for="c in categories" :key="c">{{ c }}</option>
       </select>
-      <select v-model="filter.layout" aria-label="Vista">
-        <option v-for="l in layouts" :key="l">{{ l }}</option>
-      </select>
+      <div class="view-switch full" role="group" aria-label="Vista">
+        <button v-for="l in layouts" :key="l" :title="l" :aria-label="l" :aria-pressed="filter.layout === l" @click="filter.layout = l">
+          <component :is="viewIcons[l]" /><span v-if="wide">{{ l }}</span>
+        </button>
+      </div>
       <select v-if="library.filters.length" v-model="selected" class="full" aria-label="Carpetas inteligentes" @change="choose">
         <option value="">Vistas guardadas</option>
         <option v-for="v in library.filters" :key="v.name">{{ v.name }}</option>
@@ -431,6 +451,43 @@ progress {
       opacity: 0;
       transform: translateX(-6px);
     }
+  }
+}
+
+.view-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+.view-switch button {
+  flex: 1;
+  min-height: 28px;
+  color: var(--muted);
+  padding-inline: 8px;
+}
+.view-switch button:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.view-switch button[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--primary);
+  box-shadow: 0 1px 3px #0002;
+  font-weight: 600;
+}
+.controls input[type="search"]:focus {
+  border-color: var(--focus);
+  background: var(--bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .view-switch button {
+    transition:
+      background 0.16s,
+      color 0.16s,
+      box-shadow 0.16s;
   }
 }
 </style>

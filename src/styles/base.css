@@ -251,3 +251,122 @@ kbd {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
+
+/* Controles compartidos, incluido WebKit sin soporte para ::picker. */
+body select:not(.callout-label) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  font: 500 13px/1.4 var(--font-sans);
+  color: var(--fg);
+  background-color: var(--bg);
+  cursor: pointer;
+}
+body select:not(.callout-label, [multiple]) {
+  appearance: none;
+  padding-right: 29px;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 14px center,
+    right 10px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+body select:not(.callout-label):enabled:hover {
+  background-color: var(--surface);
+  border-color: var(--border);
+}
+body select:not(.callout-label):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+body select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+body select option {
+  color: var(--fg);
+  background-color: var(--bg);
+}
+body select[multiple] option {
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+@supports (appearance: base-select) {
+  body select:not(.callout-label, [multiple]),
+  body select:not(.callout-label, [multiple])::picker(select) {
+    appearance: base-select;
+  }
+  body select:not(.callout-label, [multiple]) {
+    background-image: none;
+    padding-right: 10px;
+    align-items: center;
+    white-space: nowrap;
+    overflow: hidden;
+    gap: 6px;
+  }
+  body select:not(.callout-label)::picker-icon {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+    margin-left: auto;
+  }
+  body select:open:not(.callout-label)::picker-icon {
+    transform: translateY(1px) rotate(225deg);
+  }
+  body select:open:not(.callout-label) {
+    border-color: var(--primary);
+  }
+  body select:not(.callout-label)::picker(select) {
+    margin-block: 5px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: var(--shadow);
+    max-height: min(320px, 50vh);
+    max-width: calc(100vw - 20px);
+    overscroll-behavior: contain;
+  }
+  body select:not(.callout-label, [multiple]) option {
+    border-radius: 6px;
+    padding: 7px 9px;
+    font: 13px/1.4 var(--font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body select:not(.callout-label, [multiple]) option:checked {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 600;
+  }
+  body select:not(.callout-label, [multiple]) option:is(:hover, :focus-visible) {
+    background: var(--surface-2);
+    color: var(--fg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body select:not(.callout-label) {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  select::picker-icon {
+    transition: transform 0.16s;
+  }
+}
+@media (forced-colors: active) {
+  body select:not(.callout-label, [multiple]) {
+    appearance: auto;
+    background-image: none;
+  }
+}

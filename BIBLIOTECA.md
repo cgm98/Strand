@@ -22,7 +22,13 @@ Selecciona una columna y pulsa **Σ Suma**. La cabecera ocupa la fila 1. Escribe
 
 ## Historial, IA y privacidad
 
-El historial Git requiere el ejecutable `git`. Guarda versiones manuales en la carpeta local `historial-git` y recupera una revisión como copia. Las versiones de las notas permanecen en el equipo.
+El historial Git requiere el ejecutable `git`. Guarda versiones manuales en la carpeta local `historial-git` y recupera una revisión como copia. En **Más → Historial Git y GitHub** verás la ruta del archivo local. Guardar una versión local no la publica.
+
+Para vincular una cuenta instala [GitHub CLI](https://cli.github.com/) e inicia sesión desde la terminal con `gh auth login --hostname github.com --web`. En **Preferencias → GitHub** indica un repositorio privado existente con permiso de escritura y pulsa **Verificar y vincular**. Strand recuerda el destino en el perfil local. Las credenciales las gestiona GitHub CLI.
+
+Selecciona una versión en el historial, revisa el contenido, la cuenta, la rama y la ruta. Pulsa **Subir esta versión a GitHub** para crear un archivo Markdown en `strand/<id codificado>/<revisión>.md` en la rama predeterminada. Cada versión tiene su propio archivo. Los adjuntos y las demás revisiones quedan fuera de la subida. El historial local no descarga cambios de GitHub.
+
+Si cambias de cuenta en GitHub CLI, vuelve a vincular el destino. Desvincular en Strand no cierra la sesión de GitHub CLI ni borra archivos remotos. Proteger una nota impide nuevas subidas desde el historial y mantiene las copias ya publicadas.
 
 El asistente admite un modelo instalado en Ollama y clientes de IA configurados. Revisa las notas que incluyes como contexto antes de enviarlas al cliente seleccionado.
 

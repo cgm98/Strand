@@ -227,11 +227,19 @@ export interface Media {
   size: number;
   mime: string;
 }
+export interface GithubTarget {
+  account: string;
+  repo: string;
+  branch: string;
+  number: number;
+}
 export const api = {
   libraryEntries: () => invoke<import("./library").Entry[]>("library_entries"),
   mediaBytes: (name: string) => invoke<ArrayBuffer>("media_bytes", { name }),
   listMedia: () => invoke<Media[]>("list_media"),
   mediaText: (name: string, lang: string) => invoke<string>("media_text", { name, lang }),
+  githubVerify: (repo: string) => invoke<GithubTarget>("github_verify", { repo }),
+  githubPublish: (target: GithubTarget, id: string, revision: string) => invoke<string>("github_publish", { target, id, revision }),
   noteGit: (id: string, action: string) => invoke<string>("note_git", { id, action }),
   protectedRead: (id: string, password: string) => invoke<string>("protected_read", { id, password }),
   protectedSave: (id: string, version: number, password: string, content?: string) =>

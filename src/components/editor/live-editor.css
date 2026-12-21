@@ -170,10 +170,6 @@
   color: var(--fg);
   border: 1px solid var(--border);
 }
-.live-editor .cm-tooltip-autocomplete ul li[aria-selected] {
-  background: var(--primary);
-  color: var(--on-primary);
-}
 .live-editor input[type="checkbox"] {
   margin: 0 6px 0 0;
   cursor: pointer;
@@ -222,7 +218,7 @@
   position: relative;
 }
 /* Ayuda en la línea vacía con el cursor, como en Notion. */
-.live-editor .cm-focused .cm-activeLine:has(> br:only-child)::before {
+.live-editor .cm-focused .cm-activeLine:not(.cm-live-code-line, .cm-formula-input):has(> br:only-child)::before {
   content: "Escribe «/» para insertar…";
   position: absolute;
   left: 0;
@@ -284,31 +280,40 @@
   margin: 0 3px;
   background: var(--border);
 }
-.live-editor .cm-tooltip-autocomplete {
+.live-editor .cm-editor .cm-tooltip-autocomplete {
+  border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
-  padding: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  padding: 5px;
+  overflow: hidden;
 }
-.live-editor .cm-tooltip-autocomplete > ul {
-  font-family: var(--font-sans);
-  max-height: 320px;
+.live-editor .cm-editor .cm-tooltip-autocomplete > ul {
+  font: 13px/1.4 var(--font-sans);
+  min-width: min(220px, calc(100vw - 32px));
+  max-width: min(320px, calc(100vw - 32px));
+  max-height: min(360px, 45vh);
+  overscroll-behavior: contain;
 }
-.live-editor .cm-tooltip-autocomplete > ul > li {
-  padding: 6px 10px;
-  border-radius: 5px;
+.live-editor .cm-tooltip-autocomplete > ul > li.ctx-item {
+  display: flex;
+  padding: 5px 9px;
+  cursor: pointer;
 }
-.live-editor .cm-completionDetail {
-  margin-left: 12px;
-  font-style: normal;
-  color: var(--muted);
-  font-size: 12px;
+.live-editor .cm-tooltip-autocomplete .cm-completionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.live-editor .cm-tooltip-autocomplete ul li[aria-selected] .cm-completionDetail {
-  color: inherit;
-  opacity: 0.85;
+.live-editor .cm-tooltip-autocomplete ul li.ctx-item[aria-selected="true"] {
+  background: var(--primary-soft);
+  color: var(--fg);
+}
+.live-editor .cm-tooltip-autocomplete ul li.ctx-item:hover:not([aria-selected="true"]) {
+  background: var(--surface);
 }
 @media (max-width: 700px) {
-  .line-plus {
+  .live-editor .line-plus:not(.block-grip) {
     display: none;
   }
 }
@@ -367,11 +372,6 @@
 .live-editor .quote-end {
   padding-bottom: 9px;
   border-bottom-right-radius: 9px;
-}
-.callout-label {
-  font: 650 0.9em var(--font-sans);
-  color: var(--tone);
-  margin-right: 0.4em;
 }
 .cm-code-card.wrap-code pre,
 .cm-code-card.wrap-code pre code {
@@ -528,29 +528,7 @@
 .live-editor .cm-line.cm-note-paragraph:not(:first-child) {
   padding-top: calc(2px + var(--note-spacing, 4px));
 }
-select.callout-label {
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 3px 5px;
-  background: transparent;
-  cursor: pointer;
-  field-sizing: content;
-  max-width: 100%;
-}
-select.callout-label option {
-  background: var(--bg);
-  color: var(--fg);
-}
-select.callout-label:is(:hover, :focus-visible) {
-  border-color: color-mix(in srgb, var(--tone) 35%, transparent);
-  background: var(--bg);
-}
 @media (prefers-reduced-motion: no-preference) {
-  select.callout-label {
-    transition:
-      background-color 0.15s,
-      border-color 0.15s;
-  }
   .live-editor .cm-line.note-callout {
     transition:
       background-color 0.2s,
@@ -581,4 +559,55 @@ select.callout-label:is(:hover, :focus-visible) {
 }
 .note-footlink:hover {
   text-decoration: underline;
+}
+.cm-block-header > .card-grip {
+  display: none !important;
+}
+.live-editor .cm-live-preview .cm-block-header > .card-grip {
+  display: inline-flex !important;
+  cursor: grab;
+  touch-action: none;
+}
+.live-editor .card-grip:active {
+  cursor: grabbing;
+}
+.drag-preview {
+  position: fixed;
+  z-index: 11000;
+  pointer-events: none;
+  max-width: min(228px, calc(100vw - 16px));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  font: 500 13px var(--font-sans);
+}
+.drag-preview svg {
+  flex: none;
+  color: var(--primary);
+}
+.drag-preview span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.drop-rule::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--primary);
+}
+.live-editor:has(.drop-rule) .block-grip {
+  color: var(--primary);
+  background: var(--primary-soft);
 }

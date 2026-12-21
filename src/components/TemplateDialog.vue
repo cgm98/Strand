@@ -13,6 +13,21 @@ const index = ref(0),
 const draft = ref<Template>({ name: "", icon: "", fields: [], body: "" });
 const template = computed(() => library.templates[index.value]);
 const values = ref<Record<string, string | string[]>>({});
+function choices(options: string) {
+  return [
+    ...new Set(
+      options
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+function toggle(name: string, option: string) {
+  const current = values.value[name];
+  const list = Array.isArray(current) ? current : [];
+  values.value[name] = list.includes(option) ? list.filter((v) => v !== option) : [...list, option];
+}
 function edit(add: boolean) {
   draft.value = add ? { name: "", icon: "", fields: [], body: "" } : JSON.parse(JSON.stringify(template.value));
   editing.value = true;
@@ -47,7 +62,7 @@ function create() {
       data[field.name] = !!value;
       continue;
     }
-    if (!value) continue;
+    if (!value || (Array.isArray(value) && !value.length)) continue;
     if (field.type === "Relación") data["rel." + field.name] = value;
     else data[field.name] = field.type === "Número" ? Number(value) : value;
   }
@@ -84,23 +99,45 @@ function create() {
         <button class="btn" type="button" @click="edit(true)">Crear tipo</button>
       </div>
       <label>Título<input v-model="title" :placeholder="template.name" /></label>
-      <label v-for="field in template.fields" :key="field.name"
-        >{{ field.name }}
-        <select v-if="field.type === 'Relación'" v-model="values[field.name]">
-          <option value="">Sin relación</option>
-          <option v-for="n in store.files" :key="n.id" :value="n.id">{{ n.name }}</option>
-        </select>
-        <select v-else-if="['Selección', 'Múltiple'].includes(field.type)" v-model="values[field.name]" :multiple="field.type === 'Múltiple'">
-          <option v-for="v in field.options.split(',')" :key="v">{{ v.trim() }}</option>
-        </select>
-        <input
-          v-else
-          v-model="values[field.name]"
-          :type="
-            field.type === 'Fecha' ? 'date' : field.type === 'Número' ? 'number' : field.type === 'URL' ? 'url' : field.type === 'Casilla' ? 'checkbox' : 'text'
-          "
-        />
-      </label>
+      <template v-for="field in template.fields" :key="field.name">
+        <fieldset v-if="field.type === 'Múltiple'">
+          <legend>{{ field.name }}</legend>
+          <button
+            v-for="option in choices(field.options)"
+            :key="option"
+            type="button"
+            :aria-pressed="values[field.name]?.includes(option) ?? false"
+            @click="toggle(field.name, option)"
+          >
+            {{ option }}
+          </button>
+        </fieldset>
+        <label v-else
+          >{{ field.name }}
+          <select v-if="field.type === 'Relación'" v-model="values[field.name]">
+            <option value="">Sin relación</option>
+            <option v-for="n in store.files" :key="n.id" :value="n.id">{{ n.name }}</option>
+          </select>
+          <select v-else-if="field.type === 'Selección'" v-model="values[field.name]">
+            <option value="">Sin seleccionar</option>
+            <option v-for="v in choices(field.options)" :key="v">{{ v }}</option>
+          </select>
+          <input
+            v-else
+            v-model="values[field.name]"
+            :type="
+              field.type === 'Fecha'
+                ? 'date'
+                : field.type === 'Número'
+                  ? 'number'
+                  : field.type === 'URL'
+                    ? 'url'
+                    : field.type === 'Casilla'
+                      ? 'checkbox'
+                      : 'text'
+            "
+          /> </label
+      ></template>
       <button class="btn primary">Crear nota</button>
     </form></Modal
   >
@@ -135,5 +172,32 @@ input[type="checkbox"] {
 }
 textarea {
   font-family: var(--font-mono);
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+fieldset button {
+  font-size: 13px;
+  border-radius: 18px;
+  padding: 5px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin: 6px 5px 0 0;
+}
+fieldset button:hover {
+  background: var(--surface-2);
+}
+fieldset button[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+fieldset button[aria-pressed="true"]::before {
+  content: "✓ ";
+  font-weight: 600;
 }
 </style>

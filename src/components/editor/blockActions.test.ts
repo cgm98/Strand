@@ -48,3 +48,16 @@ test("conserva ancho, texto alternativo y pie de imagen", () => {
   expect(serializeImage(parsed)).toBe(source);
   expect(renderMarkdown(source)).toContain('width="350"');
 });
+
+test("mueve Mermaid y código como unidades sin separar sus líneas ni modificar las propiedades", () => {
+  const meta = "---\ntipo: Proyecto\n---";
+  const code = "~~~js\nconst x = 42;\n~~~";
+  const diagram = "~~~mermaid\ngraph LR\n A-->B\n~~~";
+  const state = EditorState.create({ doc: [meta, "Inicio", code, "Final", diagram].join("\n\n") });
+  const blocks = documentBlocks(state);
+  expect(blocks).toHaveLength(4);
+  const first = state.update(blockChange(state, blocks, 3, 0)!).state;
+  expect(first.sliceDoc()).toBe([meta, diagram, "Inicio", code, "Final"].join("\n\n"));
+  const last = first.update(blockChange(first, documentBlocks(first), 2, 3)!).state;
+  expect(last.sliceDoc()).toBe([meta, diagram, "Inicio", "Final", code].join("\n\n"));
+});

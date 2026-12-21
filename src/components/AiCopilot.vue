@@ -7,6 +7,7 @@ import { api, errorMessage, type McpClientStatus, type Note } from "../lib/api";
 import { useNotesStore } from "../stores/notes";
 import { isProtected } from "../lib/library";
 const store = useNotesStore();
+const contextSearch = ref("");
 const contextIds = ref<string[]>([]);
 const model = ref("llama3.2");
 type ActionId = "create" | "review" | "ask" | "expand";
@@ -157,16 +158,17 @@ onMounted(loadClients);
       <details>
         <summary>Incluir otras notas ({{ contextIds.length }} de 5)</summary>
         <p>El cliente elegido recibirá hasta 6000 caracteres de cada nota adicional.</p>
-        <select v-model="contextIds" class="field" multiple :disabled="busy" aria-label="Notas adicionales">
-          <option
-            v-for="item in store.files.filter((f) => f.id !== note?.id)"
+        <input v-model="contextSearch" type="search" class="field" aria-label="Buscar notas adicionales" placeholder="Buscar notas…" />
+        <div role="group" aria-label="Notas adicionales" class="context-list">
+          <label
+            v-for="item in store.files.filter((f) => f.id !== note?.id && f.name.toLocaleLowerCase().includes(contextSearch.trim().toLocaleLowerCase()))"
             :key="item.id"
-            :value="item.id"
-            :disabled="contextIds.length >= 5 && !contextIds.includes(item.id)"
           >
-            {{ item.name }}
-          </option>
-        </select>
+            <input v-model="contextIds" type="checkbox" :value="item.id" :disabled="busy || (contextIds.length >= 5 && !contextIds.includes(item.id))" />{{
+              item.name
+            }}
+          </label>
+        </div>
       </details>
       <label class="ai-field"
         >Cliente de IA
@@ -175,7 +177,7 @@ onMounted(loadClients);
           <option v-for="client in available" :key="client.id" :value="client.id">{{ client.name }}</option>
         </select>
       </label>
-      <label v-if="clientId === 'ollama'" class="ai-field">Modelo instalado<input v-model="model" placeholder="llama3.2" /></label>
+      <label v-if="clientId === 'ollama'" class="ai-field">Modelo instalado<input v-model="model" class="field" placeholder="llama3.2" /></label>
       <p v-if="!loadingClients && !available.length && clientId !== 'ollama'" class="ai-client-status">
         Instala e inicia sesión en Codex CLI, Claude Code o Gemini CLI para usar el copiloto.
       </p>
@@ -345,5 +347,38 @@ onMounted(loadClients);
   .ai-actions {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+.context-list {
+  max-height: 160px;
+  overflow: auto;
+  margin-top: 5px;
+}
+.context-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.context-list label:hover {
+  background: var(--surface);
+}
+.context-list label:has(:checked) {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.context-list label:has(:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.context-list input {
+  accent-color: var(--primary);
+}
+.context-list:empty::before {
+  content: "Sin coincidencias";
+  color: var(--muted);
 }
 </style>
