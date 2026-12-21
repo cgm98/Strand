@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { Check, ChevronRight } from "lucide-vue-next";
 import type { MenuEntry, MenuItem } from "../composables/useContextMenu";
 
-const props = defineProps<{ items: MenuEntry[]; x: number; y: number; depth?: number; label?: string }>();
+const props = defineProps<{ items: MenuEntry[]; x: number; y: number; depth?: number; parentLeft?: number; label?: string }>();
 const emit = defineEmits<{ (e: "close", restoreFocus: boolean): void; (e: "back"): void }>();
 
 const root = ref<HTMLElement>();
@@ -16,6 +16,10 @@ const buttons = ref<HTMLButtonElement[]>([]);
 const sub = ref<{ focusFirst: () => void } | null>(null);
 
 const isItem = (e: MenuEntry): e is MenuItem => e !== "separator";
+function startsGroup(index: number, group?: string) {
+  const previous = props.items[index - 1];
+  return group && (!previous || previous === "separator" || previous.group !== group);
+}
 const enabledIndexes = computed(() => props.items.flatMap((e, i) => (isItem(e) && !e.disabled ? [i] : [])));
 
 onMounted(async () => {
@@ -23,7 +27,7 @@ onMounted(async () => {
   const rect = root.value!.getBoundingClientRect();
   const margin = 8;
   let left = props.x;
-  if (left + rect.width > window.innerWidth - margin) left = props.depth ? subAnchor.value.left - rect.width : window.innerWidth - rect.width - margin;
+  if (left + rect.width > window.innerWidth - margin) left = props.depth ? (props.parentLeft ?? props.x) - rect.width : window.innerWidth - rect.width - margin;
   const top = Math.min(props.y, window.innerHeight - rect.height - margin);
   pos.value = { left: Math.max(margin, left), top: Math.max(margin, top) };
   if (!props.depth) {
@@ -136,6 +140,7 @@ const openItem = computed(() => (openIndex.value !== null ? (props.items[openInd
     @contextmenu.prevent
   >
     <template v-for="(entry, i) in items" :key="i">
+      <div v-if="entry !== 'separator' && startsGroup(i, entry.group)" class="list-heading" role="presentation">{{ entry.group }}</div>
       <div v-if="entry === 'separator'" class="ctx-separator" role="separator"></div>
       <button
         v-else
@@ -148,20 +153,25 @@ const openItem = computed(() => (openIndex.value !== null ? (props.items[openInd
         :aria-haspopup="entry.children ? 'menu' : undefined"
         :aria-expanded="entry.children ? openIndex === i : undefined"
         :disabled="entry.disabled"
+        :title="entry.label"
         :data-index="i"
         tabindex="-1"
         @click="activate(i)"
         @mouseenter="onHover(i)"
       >
-        <span class="ctx-check" aria-hidden="true"><Check v-if="entry.checked" :size="14" /></span>
+        <component :is="entry.icon" v-if="entry.icon" class="ctx-icon" :size="16" aria-hidden="true" />
+        <span v-else-if="entry.checked !== undefined" class="ctx-check" aria-hidden="true"><Check v-if="entry.checked" :size="15" /></span>
         <span class="ctx-label">{{ entry.label }}</span>
+        <Check v-if="entry.icon && entry.checked" class="ctx-check" :size="15" aria-hidden="true" />
         <span v-if="entry.shortcut" class="ctx-shortcut">{{ entry.shortcut }}</span>
         <ChevronRight v-if="entry.children" :size="14" class="ctx-arrow" aria-hidden="true" />
       </button>
     </template>
     <MenuList
       v-if="openItem?.children"
+      :key="openIndex ?? -1"
       ref="sub"
+      :parent-left="subAnchor.left"
       :items="openItem.children"
       :x="subAnchor.x"
       :y="subAnchor.y"
@@ -177,8 +187,8 @@ const openItem = computed(() => (openIndex.value !== null ? (props.items[openInd
 .ctx-menu {
   position: fixed;
   z-index: 10000;
-  min-width: 220px;
-  max-width: 320px;
+  min-width: min(220px, calc(100vw - 16px));
+  max-width: min(320px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   padding: 5px;
@@ -191,18 +201,31 @@ const openItem = computed(() => (openIndex.value !== null ? (props.items[openInd
 .ctx-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 8px 4px 4px;
+  min-height: 34px;
+  padding: 5px 9px;
   border-radius: 5px;
   text-align: left;
   color: var(--fg);
 }
+.ctx-menu:has(.list-heading) {
+  width: min(240px, calc(100vw - 16px));
+}
+.ctx-icon {
+  flex: none;
+  color: var(--muted);
+}
+.ctx-item.danger .ctx-icon {
+  color: inherit;
+}
+.ctx-item[aria-checked="true"] .ctx-icon {
+  color: var(--primary);
+}
 .ctx-item:focus,
 .ctx-item.open {
   outline: none;
-  background: var(--surface-2);
+  background: var(--primary-soft);
 }
 .ctx-item:focus-visible {
   box-shadow: inset 0 0 0 2px var(--focus);

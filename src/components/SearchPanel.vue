@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Sustituye a la búsqueda híbrida de cogni-vault (FTS5 + sqlite-vec) por la
 // búsqueda de texto completo FTS5 del backend: título ×5, sin tildes, por prefijo.
-import { nextTick, onMounted, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Modal from "./Modal.vue";
 import NoteBreadcrumb from "./NoteBreadcrumb.vue";
 import { api, errorMessage, highlight, type SearchHit } from "../lib/api";
@@ -43,7 +43,18 @@ async function run(q: string) {
 
 watch(query, (q) => {
   clearTimeout(timer);
+  ++request;
+  hits.value = [];
+  activeIndex.value = 0;
+  error.value = "";
+  loading.value = !!q.trim();
+  if (!loading.value) return;
   timer = setTimeout(() => void run(q), 180);
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  ++request;
 });
 
 function choose(hit: SearchHit | undefined) {
@@ -53,6 +64,7 @@ function choose(hit: SearchHit | undefined) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.isComposing) return;
   const n = hits.value.length;
   if ((e.key === "ArrowDown" || e.key === "ArrowUp") && n) {
     e.preventDefault();

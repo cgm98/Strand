@@ -17,7 +17,7 @@ import { tags } from "@lezer/highlight";
 import { autocompletion, completionKeymap, type Completion, type CompletionContext } from "@codemirror/autocomplete";
 import { GFM } from "@lezer/markdown";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bold, Code, Italic, Link, Link2, Plus, Strikethrough } from "lucide-vue-next";
+import { Heading1, Heading2, Heading3, List, ListOrdered, ListChecks, Quote, Bold, FileText, Clipboard, Code, Copy, ExternalLink, ImagePlus, Italic, Link, Link2, Minus, Plus, Redo2, Repeat, Scissors, Sigma, SquareCode, SquareDashed, Strikethrough, Table2, Type, Undo2, Workflow } from "lucide-vue-next";
 import { isImageFile, pickImageFiles, serializeImage, uploadImages } from "../../lib/images";
 import { liveDecorations, liveModeEffect, focusEffect } from "./liveDecorations";
 import { previewBlocks, selectionTouches } from "./liveDocument";
@@ -248,7 +248,8 @@ function onPlus() {
 
 function blockItems(editor: EditorView): MenuEntry[] {
   const current = currentBlock(editor);
-  const item = (label: string, kind: BlockKind) => ({ label, checked: current === kind, action: () => setBlock(editor, kind) });
+  const icons = { paragraph: Type, h1: Heading1, h2: Heading2, h3: Heading3, bullet: List, ordered: ListOrdered, task: ListChecks, quote: Quote };
+  const item = (label: string, kind: BlockKind) => ({ label, icon: icons[kind], checked: current === kind, action: () => setBlock(editor, kind) });
   return [
     item("Texto", "paragraph"),
     item("Título 1", "h1"),
@@ -274,56 +275,56 @@ function editorMenu(event: MouseEvent, editor: EditorView) {
   const link = linkAt(editor, target);
 
   const items: MenuEntry[] = [];
-  if (link?.note) items.push({ label: `Abrir «${link.note}»`, action: () => followLink(link) }, "separator");
+  if (link?.note) items.push({ icon: FileText, label: `Abrir «${link.note}»`, action: () => followLink(link) }, "separator");
   if (link?.url)
     items.push(
-      { label: "Abrir enlace en el navegador", action: () => followLink(link) },
-      { label: "Copiar dirección del enlace", action: () => navigator.clipboard.writeText(link.url!) },
+      { label: "Abrir enlace en el navegador", icon: ExternalLink, action: () => followLink(link) },
+      { label: "Copiar dirección del enlace", icon: Link, action: () => navigator.clipboard.writeText(link.url!) },
       "separator",
     );
   items.push(
-    { label: "Cortar", shortcut: "Ctrl+X", disabled: !hasSel, action: () => copySelection(editor, true) },
-    { label: "Copiar", shortcut: "Ctrl+C", disabled: !hasSel, action: () => copySelection(editor) },
+    { label: "Cortar", icon: Scissors, shortcut: "Ctrl+X", disabled: !hasSel, action: () => copySelection(editor, true) },
+    { label: "Copiar", icon: Copy, shortcut: "Ctrl+C", disabled: !hasSel, action: () => copySelection(editor) },
     {
-      label: "Pegar",
+      label: "Pegar", icon: Clipboard,
       shortcut: "Ctrl+V",
       action: async () => {
         if (!(await pasteText(editor))) emit("notify", "info", "El sistema no deja pegar desde el menú; usa Ctrl+V");
       },
     },
     {
-      label: "Seleccionar todo",
+      label: "Seleccionar todo", icon: SquareDashed,
       shortcut: "Ctrl+A",
       action: () => (editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } }), editor.focus()),
     },
     "separator",
     {
-      label: "Formato",
+      label: "Formato", icon: Type,
       children: [
-        { label: "Negrita", shortcut: "Ctrl+B", action: () => toggleWrap(editor, "**") },
-        { label: "Cursiva", shortcut: "Ctrl+I", action: () => toggleWrap(editor, "*") },
-        { label: "Tachado", action: () => toggleWrap(editor, "~~") },
-        { label: "Código", shortcut: "Ctrl+E", action: () => toggleWrap(editor, "`") },
+        { label: "Negrita", icon: Bold, shortcut: "Ctrl+B", action: () => toggleWrap(editor, "**") },
+        { label: "Cursiva", icon: Italic, shortcut: "Ctrl+I", action: () => toggleWrap(editor, "*") },
+        { label: "Tachado", icon: Strikethrough, action: () => toggleWrap(editor, "~~") },
+        { label: "Código", icon: Code, shortcut: "Ctrl+E", action: () => toggleWrap(editor, "`") },
         "separator",
-        { label: "Enlace", shortcut: "Ctrl+K", action: () => insertLink(editor) },
-        { label: "Enlace a nota", shortcut: "[[", action: () => insertWikiLink(editor) },
+        { label: "Enlace", icon: Link, shortcut: "Ctrl+K", action: () => insertLink(editor) },
+        { label: "Enlace a nota", icon: Link2, shortcut: "[[", action: () => insertWikiLink(editor) },
       ],
     },
-    { label: "Convertir en", children: blockItems(editor) },
+    { label: "Convertir en", icon: Repeat, children: blockItems(editor) },
     {
-      label: "Insertar",
+      label: "Insertar", icon: Plus,
       children: [
-        { label: uploading.value ? "Subiendo imagen…" : "Imagen…", disabled: uploading.value, action: () => pickImages() },
-        { label: "Tabla", action: () => insertTemplate(editor, "table") },
-        { label: "Bloque de código", action: () => insertTemplate(editor, "code") },
-        { label: "Fórmula", action: () => insertTemplate(editor, "math") },
-        { label: "Diagrama Mermaid", action: () => insertTemplate(editor, "mermaid") },
-        { label: "Separador", action: () => insertTemplate(editor, "rule") },
+        { icon: ImagePlus, label: uploading.value ? "Subiendo imagen…" : "Imagen…", disabled: uploading.value, action: () => pickImages() },
+        { label: "Tabla", icon: Table2, action: () => insertTemplate(editor, "table") },
+        { label: "Bloque de código", icon: SquareCode, action: () => insertTemplate(editor, "code") },
+        { label: "Fórmula", icon: Sigma, action: () => insertTemplate(editor, "math") },
+        { label: "Diagrama Mermaid", icon: Workflow, action: () => insertTemplate(editor, "mermaid") },
+        { label: "Separador", icon: Minus, action: () => insertTemplate(editor, "rule") },
       ],
     },
     "separator",
-    { label: "Deshacer", shortcut: "Ctrl+Z", action: () => (undo(editor), editor.focus()) },
-    { label: "Rehacer", shortcut: "Ctrl+Mayús+Z", action: () => (redo(editor), editor.focus()) },
+    { label: "Deshacer", icon: Undo2, shortcut: "Ctrl+Z", action: () => (undo(editor), editor.focus()) },
+    { label: "Rehacer", icon: Redo2, shortcut: "Ctrl+Mayús+Z", action: () => (redo(editor), editor.focus()) },
   );
   menu.open(event, items);
   return true;

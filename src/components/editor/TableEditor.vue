@@ -64,6 +64,7 @@ function align(event: Event) {
   commit();
 }
 function key(event: KeyboardEvent, row: number, column: number) {
+  if (event.isComposing) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
     event.preventDefault();
     event.stopPropagation();
@@ -72,15 +73,17 @@ function key(event: KeyboardEvent, row: number, column: number) {
   }
   if (event.key === "Escape") {
     event.preventDefault();
+    event.stopPropagation();
     editing.value = false;
+    void nextTick(() => root.value?.querySelector<HTMLButtonElement>(`tr:nth-child(${row + 1}) > :nth-child(${column + 1}) .table-cell`)?.focus());
     return;
   }
   if (event.key !== "Tab" && event.key !== "Enter") return;
   event.preventDefault();
   event.stopPropagation();
   const width = table.value.alignments.length;
-  let index = row * width + column + (event.key === "Enter" ? width : event.shiftKey ? -1 : 1);
-  index = Math.max(0, index);
+  const index = row * width + column + (event.key === "Enter" ? width : 1) * (event.shiftKey ? -1 : 1);
+  if (index < 0) return;
   if (index >= table.value.rows.length * width) {
     table.value.rows.push(table.value.alignments.map(() => ""));
     commit();

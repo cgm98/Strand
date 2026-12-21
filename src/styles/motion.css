@@ -1,0 +1,81 @@
+/* No transformar menús anidados ni el editor: contienen elementos de
+   posición fija y sus coordenadas se miden durante la interacción. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+
+  .file-explorer {
+    --slide-x: -18px;
+    animation: panel-in 180ms var(--ease-out);
+  }
+  .note-outline {
+    --slide-x: 18px;
+    animation: panel-in 180ms var(--ease-out);
+  }
+
+  dialog[open]::backdrop,
+  .lightbox[open],
+  .mermaid-dialog[open],
+  .ctx-menu,
+  .format-bubble,
+  .jump-btn {
+    animation: show-content 130ms ease-out;
+  }
+  .modal[open] .modal-card {
+    animation: open-card 170ms var(--ease-out);
+  }
+  .modal-top[open] .modal-card {
+    --slide-y: -10px;
+    animation: reveal-content 160ms var(--ease-out);
+  }
+  .metadata-selectors,
+  .tags-notes,
+  .ai-response,
+  .history-preview,
+  .img-form,
+  .note-save-error,
+  .tab-item {
+    animation: reveal-content 150ms var(--ease-out);
+  }
+
+  .notice-enter-active,
+  .notice-move,
+  .notice-leave-active {
+    transition: transform 180ms var(--ease-out), opacity 140ms ease;
+  }
+  .notice-enter-from,
+  .notice-leave-to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  .notice-leave-active {
+    pointer-events: none;
+  }
+
+  :where(.icon-btn, .tree-row, .tab-item, .tab-close, .palette-item, .hit,
+         .ctx-item, .outline-link, .ai-action, .ap-segment, .table-cell,
+         .cm-block-header button, .img-actions button, .lightbox-toolbar button,
+         .mermaid-dialog-toolbar button, .field) {
+    transition: background-color 120ms, color 120ms, border-color 120ms, box-shadow 120ms;
+  }
+  .btn, .icon-btn {
+    transition: background-color 120ms, color 120ms, border-color 120ms, scale 100ms var(--ease-out);
+  }
+  :is(.btn, .icon-btn):active:not(:disabled) {
+    scale: 0.96;
+  }
+}
+
+@keyframes show-content {
+  from { opacity: 0; }
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(var(--slide-x)); }
+}
+@keyframes open-card {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+}
+@keyframes reveal-content {
+  from { opacity: 0; transform: translateY(var(--slide-y, 5px)); }
+}

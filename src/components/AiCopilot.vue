@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Clipboard, Lightbulb, MessageCircle, Plus, ScanSearch, Sparkles } from "lucide-vue-next";
 import Modal from "./Modal.vue";
 import { api, errorMessage, type McpClientStatus, type Note } from "../lib/api";
@@ -16,13 +16,21 @@ const emit = defineEmits<{
 
 const action = ref<ActionId>(props.note ? "review" : "create");
 const question = ref("");
-const response = ref("");
+const responses = ref<Partial<Record<ActionId, string>>>({});
+const response = computed({
+  get: () => responses.value[action.value] ?? "",
+  set: (text: string) => { responses.value[action.value] = text; },
+});
 const draftTitle = ref("");
 const clients = ref<McpClientStatus[]>([]);
 const loadingClients = ref(true);
 const clientId = ref("");
 const busy = ref(false);
 const failure = ref("");
+
+watch(action, () => {
+  failure.value = "";
+});
 
 const actions: { id: ActionId; label: string; description: string; icon: typeof Sparkles }[] = [
   { id: "create", label: "Crear nota", description: "Convierte una idea o tema en una nota estructurada.", icon: Plus },
@@ -107,7 +115,7 @@ onMounted(loadClients);
 
       <label v-if="action === 'create' || action === 'ask'" class="ai-field">
         {{ action === "create" ? "Idea o tema" : "Pregunta" }}
-        <textarea v-model="question" rows="2" :placeholder="action === 'create' ? 'Ej.: teoría de grafos para entender redes neuronales' : 'Ej.: ¿qué relación tiene esto con…?'" />
+        <textarea v-model="question" :disabled="busy" rows="2" :placeholder="action === 'create' ? 'Ej.: teoría de grafos para entender redes neuronales' : 'Ej.: ¿qué relación tiene esto con…?'" />
       </label>
 
       <div class="ai-context"><strong>Contexto incluido:</strong> {{ note ? `«${note.title}» y hasta 12 000 caracteres` : "sin nota abierta" }}</div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FileText, Folder, RotateCcw, Trash2 } from "lucide-vue-next";
 // Papelera: notas sueltas y carpetas enviadas con todo su contenido (lotes).
 // Restaurar es seguro; purgar y vaciar piden confirmación porque no se deshacen.
 import { onMounted, ref } from "vue";
@@ -90,12 +91,31 @@ onMounted(load);
         <h3 id="trash-folders" class="trash-heading">Carpetas</h3>
         <ul class="trash-list">
           <li v-for="b in trash.batches" :key="b.id" class="trash-item">
+            <Folder :size="17" class="muted" aria-hidden="true" />
             <div class="trash-info">
-              <span class="trash-name">{{ b.rootName }}</span>
+              <span class="trash-name" :title="b.rootName">{{ b.rootName }}</span>
               <span class="muted small">{{ b.itemCount }} elementos · {{ when(b.createdAt) }}</span>
             </div>
-            <button type="button" class="btn" :disabled="busy" @click="restoreBatch(b.id, b.rootName)">Restaurar</button>
-            <button type="button" class="btn danger" :disabled="busy" @click="purge('batch', b.id, b.rootName)">Borrar</button>
+            <button
+              type="button"
+              class="icon-btn"
+              title="Restaurar"
+              :aria-label="`Restaurar ${b.rootName}`"
+              :disabled="busy"
+              @click="restoreBatch(b.id, b.rootName)"
+            >
+              <RotateCcw :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="icon-btn danger"
+              title="Borrar definitivamente"
+              :aria-label="`Borrar definitivamente ${b.rootName}`"
+              :disabled="busy"
+              @click="purge('batch', b.id, b.rootName)"
+            >
+              <Trash2 :size="16" aria-hidden="true" />
+            </button>
           </li>
         </ul>
       </section>
@@ -103,18 +123,37 @@ onMounted(load);
         <h3 id="trash-notes" class="trash-heading">Notas</h3>
         <ul class="trash-list">
           <li v-for="n in trash.notes" :key="n.id" class="trash-item">
+            <FileText :size="17" class="muted" aria-hidden="true" />
             <div class="trash-info">
-              <span class="trash-name">{{ n.title }}</span>
+              <span class="trash-name" :title="n.title">{{ n.title }}</span>
               <span class="muted small">Modificada {{ when(n.updatedAt) }}</span>
             </div>
-            <button type="button" class="btn" :disabled="busy" @click="act(() => api.restoreNote(n.id), `«${n.title}» restaurada`)">Restaurar</button>
-            <button type="button" class="btn danger" :disabled="busy" @click="purge('note', n.id, n.title)">Borrar</button>
+            <button
+              type="button"
+              class="icon-btn"
+              title="Restaurar"
+              :aria-label="`Restaurar ${n.title}`"
+              :disabled="busy"
+              @click="act(() => api.restoreNote(n.id), `«${n.title}» restaurada`)"
+            >
+              <RotateCcw :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="icon-btn danger"
+              title="Borrar definitivamente"
+              :aria-label="`Borrar definitivamente ${n.title}`"
+              :disabled="busy"
+              @click="purge('note', n.id, n.title)"
+            >
+              <Trash2 :size="16" aria-hidden="true" />
+            </button>
           </li>
         </ul>
       </section>
     </template>
     <template v-if="trash.notes.length || trash.batches.length" #footer>
-      <button type="button" class="btn danger" :disabled="busy" @click="emptyAll">Vaciar papelera…</button>
+      <button type="button" class="btn danger" :disabled="busy" @click="emptyAll"><Trash2 :size="15" aria-hidden="true" /> Vaciar papelera…</button>
     </template>
   </Modal>
 </template>
@@ -130,8 +169,6 @@ onMounted(load);
 .trash-heading {
   font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
   margin: 0 0 6px;
 }
@@ -147,8 +184,15 @@ section + section {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 8px;
+  border-radius: var(--radius);
+}
+.trash-item:hover,
+.trash-item:focus-within {
+  background: var(--surface);
+}
+.trash-item > svg {
+  flex: none;
 }
 .trash-info {
   flex: 1;

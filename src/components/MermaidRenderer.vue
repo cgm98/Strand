@@ -14,7 +14,16 @@ const error = ref("");
 const loading = ref(false);
 const dialog = ref<HTMLDialogElement>();
 const zoomCanvas = ref<HTMLElement>();
-const zoom = useZoomPan(zoomCanvas);
+const viewport = ref<HTMLElement>();
+const zoom = useZoomPan(viewport, {
+  contentSize() {
+    const image = zoomCanvas.value?.querySelector("svg");
+    const box = image?.viewBox.baseVal;
+    if (!image || !box?.width || !box.height) return;
+    const fit = Math.min(image.clientWidth / box.width, image.clientHeight / box.height);
+    return { width: box.width * fit, height: box.height * fit };
+  },
+});
 let revision = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let focusBeforeDialog: HTMLElement | null = null;
@@ -106,17 +115,21 @@ onBeforeUnmount(() => {
           <button type="button" aria-label="Alejar" title="Alejar (-)" @click="zoom.zoomOut">
             <ZoomOut :size="16" aria-hidden="true" />
           </button>
-          <span class="mermaid-zoom-level" aria-hidden="true">{{ Math.round(zoom.state.scale * 100) }}%</span>
+          <span class="mermaid-zoom-level" aria-live="polite">{{ Math.round(zoom.state.scale * 100) }}%</span>
           <button type="button" aria-label="Acercar" title="Acercar (+)" @click="zoom.zoomIn">
             <ZoomIn :size="16" aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Restablecer zoom" title="Restablecer zoom (0)" @click="zoom.reset">
-            <RefreshCcw :size="16" aria-hidden="true" />
+          <button type="button" aria-label="Ajustar a la ventana" title="Ajustar a la ventana (0)" @click="zoom.reset">
+            <RefreshCcw :size="16" aria-hidden="true" /> Ajustar
           </button>
+          <span class="mermaid-help">Arrastra para mover · Usa la rueda para cambiar el zoom</span>
           <button type="button" class="mermaid-close" @click="dialog?.close()">Cerrar</button>
         </div>
         <div
+          ref="viewport"
           class="mermaid-viewport"
+          :class="{ dragging: zoom.state.dragging }"
+          @lostpointercapture="zoom.onPointerUp"
           @wheel="zoom.onWheel"
           @pointerdown="zoom.onPointerDown"
           @pointermove="zoom.onPointerMove"
@@ -186,9 +199,9 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 .mermaid-dialog {
-  width: 90vw;
-  max-width: 1400px;
-  height: 90vh;
+  width: 96vw;
+  height: 94vh;
+  margin: auto;
   padding: 0;
   background: var(--surface);
   color: var(--fg);
@@ -219,7 +232,9 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  min-width: 32px;
+  gap: 6px;
+  cursor: pointer;
   height: 30px;
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -230,7 +245,8 @@ onBeforeUnmount(() => {
   border-color: var(--primary);
 }
 .mermaid-zoom-level {
-  min-width: 3.5em;
+  min-width: 4em;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   font-size: 12px;
   color: var(--muted);
@@ -240,20 +256,38 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   margin-left: auto;
 }
+.mermaid-help {
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 740px) {
+  .mermaid-help { display: none; }
+}
 .mermaid-viewport {
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
+  overflow: clip;
+  background: white;
   touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.mermaid-viewport.dragging {
+  cursor: grabbing;
 }
 .mermaid-viewport .mermaid-canvas {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   max-height: none;
-  padding: 20px;
+  overflow: visible;
+  pointer-events: none;
 }
-.mermaid-viewport .mermaid-canvas :deep(svg) {
-  max-width: none;
-  width: auto;
-  height: 100%;
+/* El viewBox centra y ajusta ambos ejes. Mermaid fija max-width en línea. */
+.mermaid-viewport .mermaid-canvas :deep(> svg) {
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
 }
 </style>

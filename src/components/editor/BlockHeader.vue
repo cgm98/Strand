@@ -4,17 +4,27 @@
 // widget de vista previa; «Eliminar» borra el bloque completo del documento.
 // También la usa MermaidRenderer.vue (slot «extra» para «Ampliar»): antes tenía
 // su propia barra con el mismo marcado y el mismo CSS copiado a mano.
-import { ref } from "vue";
+import { onBeforeUnmount, ref } from "vue";
+import { useToast } from "../../composables/useToast";
 import { Check, Copy, Pencil, Trash2 } from "lucide-vue-next";
 
 const props = defineProps<{ label?: string; copyText: string; copyTitle?: string; editTitle?: string; removeTitle?: string }>();
 const emit = defineEmits<{ (e: "edit"): void; (e: "remove"): void }>();
 const copied = ref(false);
+let timer: ReturnType<typeof setTimeout>;
+onBeforeUnmount(() => clearTimeout(timer));
 
 async function copy() {
-  await navigator.clipboard.writeText(props.copyText);
+  try {
+    await navigator.clipboard.writeText(props.copyText);
+  } catch {
+    copied.value = false;
+    useToast().error("No se pudo copiar al portapapeles");
+    return;
+  }
   copied.value = true;
-  setTimeout(() => (copied.value = false), 1500);
+  clearTimeout(timer);
+  timer = setTimeout(() => (copied.value = false), 1500);
 }
 </script>
 

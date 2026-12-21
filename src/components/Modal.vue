@@ -9,7 +9,7 @@ withDefaults(defineProps<{ title: string; size?: "sm" | "md" | "lg"; placement?:
   size: "md",
   placement: "center",
 });
-const emit = defineEmits<{ (e: "close"): void }>();
+const emit = defineEmits<{ (e: "close"): void; (e: "keydown", event: KeyboardEvent): void }>();
 const dialog = ref<HTMLDialogElement>();
 const titleId = useId();
 // Devolver el foco a donde estaba al cerrar (WebKitGTK no siempre lo hace solo).
@@ -29,6 +29,7 @@ onBeforeUnmount(() => {
       class="modal"
       :class="[`modal-${size}`, `modal-${placement}`]"
       :aria-labelledby="titleId"
+      @keydown="emit('keydown', $event)"
       @cancel.prevent="emit('close')"
       @click.self="emit('close')"
     >

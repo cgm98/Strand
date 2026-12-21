@@ -14,7 +14,7 @@ const preferences = usePreferences();
 // Strand puede cambiar; se relee del disco cada vez que se abre el diálogo.
 const clients = ref<McpClientStatus[]>([]);
 const loadingClients = ref(true);
-const busyId = ref<string | null>(null);
+const pending = reactive(new Set<string>());
 const clientErrors = reactive<Record<string, string>>({});
 
 async function loadClients() {
@@ -30,7 +30,8 @@ async function loadClients() {
 }
 
 async function toggle(client: McpClientStatus) {
-  busyId.value = client.id;
+  if (pending.has(client.id)) return;
+  pending.add(client.id);
   delete clientErrors[client.id];
   try {
     const updated = client.connected ? await api.disconnectMcpClient(client.id) : await api.connectMcpClient(client.id);
@@ -39,7 +40,7 @@ async function toggle(client: McpClientStatus) {
   } catch (e) {
     clientErrors[client.id] = errorMessage(e);
   } finally {
-    busyId.value = null;
+    pending.delete(client.id);
   }
 }
 
@@ -79,9 +80,9 @@ onMounted(loadClients);
             <span v-if="!client.installed" class="pref-mcp-hint">no se detectó instalado</span>
           </span>
           <span class="pref-mcp-status" :class="{ connected: client.connected }">{{ client.connected ? "Conectado" : "No conectado" }}</span>
-          <button type="button" class="btn" :class="{ danger: client.connected }" :disabled="busyId === client.id" @click="toggle(client)">
+          <button type="button" class="btn" :class="{ danger: client.connected }" :disabled="pending.has(client.id)" @click="toggle(client)">
             <component :is="client.connected ? Unplug : Plug" :size="14" aria-hidden="true" />
-            {{ client.connected ? "Desconectar" : "Conectar" }}
+            {{ pending.has(client.id) ? "Actualizando…" : client.connected ? "Desconectar" : "Conectar" }}
           </button>
           <p v-if="clientErrors[client.id]" class="pref-mcp-error">{{ clientErrors[client.id] }}</p>
         </li>

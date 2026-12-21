@@ -2,7 +2,7 @@
 // Portado de cogni-vault (Sidebar/Index.vue). Cambios: sin espacios/cerebros
 // (todo son carpetas), raíz = null, accesibilidad del árbol y textos.
 import { computed, nextTick, ref, watch } from "vue";
-import { ChevronRight, ChevronsDownUp, FileText, Folder, FolderOpen, FolderPlus, MoreHorizontal, Plus, Search } from "lucide-vue-next";
+import { ChevronRight, ChevronsDownUp, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, Import, Link, MoreHorizontal, Pencil, Search, Trash2 } from "lucide-vue-next";
 import { folderPath, isWithin, treeRows, type TreeRow } from "../lib/noteTree";
 import type { FileItem, FolderItem } from "../types";
 import { useContextMenu, type MenuEntry } from "../composables/useContextMenu";
@@ -47,16 +47,20 @@ watch(
   },
 );
 // Expandir los antepasados de la nota activa para que se vea en el árbol.
+// Guardar contenido o cambiar un título no debe reabrir carpetas plegadas.
+const activePath = computed(() => {
+  const path: string[] = [];
+  let id = props.files.find((f) => f.id === props.activeFileId)?.folderId ?? null;
+  while (id && !path.includes(id)) {
+    path.push(id);
+    id = props.folders.find((f) => f.id === id)?.parentId ?? null;
+  }
+  return path;
+});
 watch(
-  () => [props.activeFileId, props.files, props.folders] as const,
+  [() => props.activeFileId, () => JSON.stringify(activePath.value)],
   () => {
-    let id = props.files.find((f) => f.id === props.activeFileId)?.folderId ?? null;
-    const seen = new Set<string>();
-    while (id && !seen.has(id)) {
-      seen.add(id);
-      expanded.value.add(id);
-      id = props.folders.find((f) => f.id === id)?.parentId ?? null;
-    }
+    for (const id of activePath.value) expanded.value.add(id);
   },
   { immediate: true },
 );
@@ -163,17 +167,17 @@ const sortedFolders = computed(() => props.folders.map((f) => ({ id: f.id, label
 
 function noteMenu(event: MouseEvent, file: FileItem) {
   menu.open(event, [
-    { label: "Abrir", action: () => emit("selectFile", file.id) },
+    { label: "Abrir", icon: FileText, action: () => emit("selectFile", file.id) },
     {
-      label: "Mover a",
+      label: "Mover a", icon: FolderInput,
       children: [
         { label: "Raíz", checked: !file.folderId, action: () => emit("moveNote", file.id, null) },
         ...sortedFolders.value.map((f) => ({ label: f.label, checked: file.folderId === f.id, action: () => emit("moveNote", file.id, f.id) })),
       ],
     },
-    { label: "Copiar enlace [[…]]", action: () => navigator.clipboard.writeText(`[[${file.name}]]`) },
+    { label: "Copiar enlace [[…]]", icon: Link, action: () => navigator.clipboard.writeText(`[[${file.name}]]`) },
     "separator",
-    { label: "Mover a la papelera", danger: true, action: () => emit("trashNote", file.id) },
+    { label: "Mover a la papelera", icon: Trash2, danger: true, action: () => emit("trashNote", file.id) },
   ]);
 }
 
@@ -190,15 +194,15 @@ function folderMenuItems(folder: FolderItem): MenuEntry[] {
       })),
   ];
   return [
-    { label: "Nueva nota aquí", action: () => emit("createFile", folder.id) },
-    { label: "Nueva subcarpeta", action: () => startCreate(folder.id) },
+    { label: "Nueva nota aquí", icon: FilePlus, action: () => emit("createFile", folder.id) },
+    { label: "Nueva subcarpeta", icon: FolderPlus, action: () => startCreate(folder.id) },
     "separator",
-    { label: "Renombrar", shortcut: "F2", action: () => startRename(folder) },
-    { label: "Mover a", children: targets },
-    { label: "Importar archivos .md…", action: () => importInput.value?.click() },
+    { label: "Renombrar", icon: Pencil, shortcut: "F2", action: () => startRename(folder) },
+    { label: "Mover a", icon: FolderInput, children: targets },
+    { label: "Importar archivos .md…", icon: Import, action: () => importInput.value?.click() },
     "separator",
     {
-      label: "Mover a la papelera…",
+      label: "Mover a la papelera…", icon: Trash2,
       danger: true,
       action: async () => {
         const ok = await confirm({
@@ -228,10 +232,10 @@ function backgroundMenu(event: MouseEvent) {
   if ((event.target as HTMLElement).closest(".tree-entry")) return;
   selectedFolder.value = null;
   menu.open(event, [
-    { label: "Nueva nota", shortcut: "Ctrl+N", action: () => emit("createFile", null) },
-    { label: "Nueva carpeta", action: () => startCreate(null) },
+    { label: "Nueva nota", icon: FilePlus, shortcut: "Ctrl+N", action: () => emit("createFile", null) },
+    { label: "Nueva carpeta", icon: FolderPlus, action: () => startCreate(null) },
     "separator",
-    { label: "Contraer todas las carpetas", action: () => expanded.value.clear() },
+    { label: "Contraer todas las carpetas", icon: ChevronsDownUp, action: () => expanded.value.clear() },
   ]);
 }
 
@@ -275,7 +279,7 @@ defineExpose({ focusFilter });
         :disabled="loading || !!error || creating"
         @click="emit('createFile', selectedFolder)"
       >
-        <Plus :size="17" aria-hidden="true" />
+        <FilePlus :size="16" aria-hidden="true" />
       </button>
     </header>
 

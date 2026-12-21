@@ -2,7 +2,7 @@
 // Portado de cogni-vault y ampliado: además de abrir notas por título, ejecuta
 // acciones. Navegable con flechas (patrón ARIA combobox + listbox).
 import { computed, nextTick, onMounted, ref } from "vue";
-import { FileText, Zap } from "lucide-vue-next";
+import { FileText, FilePlus, Zap, type LucideIcon } from "lucide-vue-next";
 import Modal from "./Modal.vue";
 import type { FileItem } from "../types";
 
@@ -10,6 +10,9 @@ export interface PaletteAction {
   id: string;
   label: string;
   hint?: string;
+  icon?: LucideIcon;
+  group?: string;
+  keywords?: string;
 }
 
 const props = defineProps<{ files: FileItem[]; actions: PaletteAction[] }>();
@@ -24,31 +27,32 @@ const query = ref("");
 const activeIndex = ref(0);
 const input = ref<HTMLInputElement>();
 
-type Item = { kind: "file" | "action" | "create"; id: string; label: string; hint?: string };
+type Item = PaletteAction & { kind: "file" | "action" | "create" };
 const items = computed<Item[]>(() => {
   const q = query.value.trim().toLocaleLowerCase();
   const files = props.files
     .filter((f) => !q || f.name.toLocaleLowerCase().includes(q))
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     .slice(0, q ? 12 : 8)
-    .map((f): Item => ({ kind: "file", id: f.id, label: f.name }));
+    .map((f): Item => ({ kind: "file", group: q ? "Notas" : "Notas recientes", icon: FileText, id: f.id, label: f.name }));
   const actions = props.actions
-    .filter((a) => !q || a.label.toLocaleLowerCase().includes(q))
-    .map((a): Item => ({ kind: "action", id: a.id, label: a.label, hint: a.hint }));
+    .filter((a) => !q || [a.label, a.group, a.keywords].join(" ").toLocaleLowerCase().includes(q))
+    .map((a): Item => ({ kind: "action", group: "Acciones", ...a }));
   const exact = props.files.some((f) => f.name.toLocaleLowerCase() === q);
-  const create: Item[] = q && !exact ? [{ kind: "create", id: "create", label: `Crear nota «${query.value.trim()}»` }] : [];
-  return [...files, ...create, ...actions];
+  const create: Item[] = q && !exact ? [{ kind: "create", group: "Crear", icon: FilePlus, id: "create", label: `Crear nota «${query.value.trim()}»` }] : [];
+  return [...files, ...actions, ...create];
 });
 
 function choose(item: Item | undefined) {
   if (!item) return;
+  emit("close");
   if (item.kind === "file") emit("selectFile", item.id);
   else if (item.kind === "action") emit("action", item.id);
   else emit("createFile", query.value.trim());
-  emit("close");
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.isComposing) return;
   const n = items.value.length;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
@@ -80,21 +84,22 @@ onMounted(() => input.value?.focus());
       @keydown="onKey"
     />
     <ul id="palette-list" class="palette-list" role="listbox" aria-label="Resultados">
-      <li
-        v-for="(item, i) in items"
-        :id="`palette-${i}`"
-        :key="item.kind + item.id"
-        role="option"
-        :aria-selected="i === activeIndex"
-        class="palette-item"
-        @click="choose(item)"
-        @mousemove="activeIndex = i"
-      >
-        <Zap v-if="item.kind !== 'file'" :size="14" aria-hidden="true" />
-        <FileText v-else :size="14" aria-hidden="true" />
-        <span class="palette-label">{{ item.label }}</span>
-        <kbd v-if="item.hint">{{ item.hint }}</kbd>
-      </li>
+      <template v-for="(item, i) in items" :key="item.kind + item.id">
+        <li v-if="item.group !== items[i - 1]?.group" role="presentation" class="list-heading">{{ item.group }}</li>
+        <li
+          :id="`palette-${i}`"
+          :title="item.label"
+          role="option"
+          :aria-selected="i === activeIndex"
+          class="palette-item"
+          @click="choose(item)"
+          @mousemove="activeIndex = i"
+        >
+          <component :is="item.icon ?? Zap" :size="16" aria-hidden="true" />
+          <span class="palette-label">{{ item.label }}</span>
+          <kbd v-if="item.hint">{{ item.hint }}</kbd>
+        </li>
+      </template>
       <li v-if="!items.length" class="palette-empty">Sin coincidencias</li>
     </ul>
   </Modal>

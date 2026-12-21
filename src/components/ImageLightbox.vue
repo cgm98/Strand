@@ -9,7 +9,13 @@ defineProps<{ src: string; alt: string }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 const dialog = ref<HTMLDialogElement>();
 const zoomImg = ref<HTMLElement>();
-const zoom = useZoomPan(zoomImg);
+const viewport = ref<HTMLElement>();
+const zoom = useZoomPan(viewport, {
+  contentSize() {
+    const img = zoomImg.value;
+    if (img) return { width: img.clientWidth, height: img.clientHeight };
+  },
+});
 const previous = document.activeElement as HTMLElement | null;
 
 onMounted(() => dialog.value?.showModal());
@@ -33,25 +39,28 @@ function onViewportClick(event: MouseEvent) {
       @keydown="zoom.onKeydown"
     >
       <div
+        ref="viewport"
         class="lightbox-viewport"
         @click="onViewportClick"
         @wheel="zoom.onWheel"
-        @pointerdown="zoom.onPointerDown"
+        @lostpointercapture="zoom.onPointerUp"
         @pointermove="zoom.onPointerMove"
         @pointerup="zoom.onPointerUp"
         @pointercancel="zoom.onPointerUp"
         @dblclick="zoom.onDoubleClick"
       >
         <figure class="lightbox-figure">
-          <img ref="zoomImg" :src="src" :alt="alt" :style="zoom.transformStyle()" />
-          <figcaption v-if="alt">{{ alt }}</figcaption>
+          <div class="lightbox-canvas" :style="zoom.transformStyle()">
+            <img ref="zoomImg" :src="src" :alt="alt" draggable="false" @pointerdown="zoom.onPointerDown" />
+          </div>
+          <figcaption v-if="alt" @wheel.stop @dblclick.stop>{{ alt }}</figcaption>
         </figure>
       </div>
       <div class="lightbox-toolbar">
         <button type="button" aria-label="Alejar" title="Alejar (-)" @click="zoom.zoomOut">
           <ZoomOut :size="18" aria-hidden="true" />
         </button>
-        <span class="lightbox-zoom-level" aria-hidden="true">{{ Math.round(zoom.state.scale * 100) }}%</span>
+        <span class="lightbox-zoom-level" aria-live="polite">{{ Math.round(zoom.state.scale * 100) }}%</span>
         <button type="button" aria-label="Acercar" title="Acercar (+)" @click="zoom.zoomIn">
           <ZoomIn :size="18" aria-hidden="true" />
         </button>
@@ -91,21 +100,37 @@ function onViewportClick(event: MouseEvent) {
 }
 .lightbox-figure {
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  user-select: none;
   pointer-events: none;
+}
+.lightbox-canvas {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
 }
 .lightbox-figure img {
   max-width: calc(100vw - 64px);
-  max-height: calc(100vh - 110px);
+  max-height: calc(max(40vh, 100vh - 250px));
   object-fit: contain;
   border-radius: 6px;
   background: #fff;
   pointer-events: auto;
 }
 .lightbox-figure figcaption {
+  position: absolute;
+  bottom: 76px;
+  left: 10%;
+  width: 80%;
+  max-height: 3em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: rgb(0 0 0 / 0.65);
+  border-radius: 6px;
+  pointer-events: auto;
   color: #f1f1f1;
   font-size: 14px;
   text-align: center;
@@ -152,6 +177,16 @@ function onViewportClick(event: MouseEvent) {
   min-width: 3.2em;
   text-align: center;
   font-size: 12px;
+  position: absolute;
+  bottom: 76px;
+  left: 10%;
+  width: 80%;
+  max-height: 3em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: rgb(0 0 0 / 0.65);
+  border-radius: 6px;
+  pointer-events: auto;
   color: #f1f1f1;
 }
 </style>

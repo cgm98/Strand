@@ -234,3 +234,20 @@ kbd {
     padding: 1rem;
   }
 }
+
+/* Encabezados compartidos por los menús y las listas de acciones. */
+.list-heading {
+  padding: 7px 9px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  list-style: none;
+}
+.list-heading:not(:first-child) {
+  margin-top: 5px;
+  border-top: 1px solid var(--border);
+}
+.icon-btn.danger:hover:not(:disabled) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}

@@ -6,7 +6,7 @@
 // Otros cambios: aviso de CONFLICT con dos salidas, «Enlazada desde» (backlinks)
 // y pestañas accesibles (patrón ARIA tabs).
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { ArrowDownToLine, ArrowUpToLine, BookOpen, Clock, FileText, MoreHorizontal, SlidersHorizontal, TableOfContents, X } from "lucide-vue-next";
+import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, BookOpen, Clock, Code, CopyX, FileText, History, ListX, MoreHorizontal, MoveHorizontal, Printer, Save, SlidersHorizontal, TableOfContents, Trash2, X } from "lucide-vue-next";
 import LiveEditor from "./LiveEditor.vue";
 import NoteOutline from "./NoteOutline.vue";
 import NoteBreadcrumb from "../NoteBreadcrumb.vue";
@@ -186,18 +186,19 @@ onUnmounted(() => {
 });
 
 async function openHistory() {
-  if (await props.prepareHistory()) isHistoryOpen.value = true;
+  const id = activeFile.value?.id;
+  if (id && (await props.prepareHistory()) && activeFile.value?.id === id) isHistoryOpen.value = true;
 }
 
 function onShortcut(e: KeyboardEvent) {
   if (!(e.ctrlKey || e.metaKey) || !activeFile.value) return;
+  if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
   if (e.shiftKey && e.key.toLowerCase() === "o") {
     e.preventDefault();
     showOutline.value = !showOutline.value;
   } else if (!e.shiftKey && e.key.toLowerCase() === "h") {
     e.preventDefault();
-    if (isHistoryOpen.value) isHistoryOpen.value = false;
-    else void openHistory();
+    void openHistory();
   }
 }
 onMounted(() => window.addEventListener("keydown", onShortcut));
@@ -208,17 +209,17 @@ function noteMenu(): MenuEntry[] {
   const file = activeFile.value;
   if (!file) return [];
   return [
-    { label: "Guardar ahora", shortcut: "Ctrl+S", action: () => emit("saveNow", file.id) },
-    { label: "Historial de versiones…", shortcut: "Ctrl+H", action: openHistory },
-    { label: "Propiedades", checked: showProperties.value, action: () => (showProperties.value = !showProperties.value) },
+    { label: "Guardar ahora", icon: Save, shortcut: "Ctrl+S", action: () => emit("saveNow", file.id) },
+    { label: "Historial de versiones…", icon: History, shortcut: "Ctrl+H", action: openHistory },
+    { label: "Propiedades", icon: SlidersHorizontal, checked: showProperties.value, action: () => (showProperties.value = !showProperties.value) },
     "separator",
-    { label: "Esquema", shortcut: "Ctrl+Mayús+O", checked: showOutline.value, action: () => (showOutline.value = !showOutline.value) },
-    { label: "Página ancha", checked: widePage.value, action: () => (widePage.value = !widePage.value) },
-    { label: "Ver Markdown sin formato", checked: sourceMode.value, action: () => (sourceMode.value = !sourceMode.value) },
+    { label: "Esquema", icon: TableOfContents, shortcut: "Ctrl+Mayús+O", checked: showOutline.value, action: () => (showOutline.value = !showOutline.value) },
+    { label: "Página ancha", icon: MoveHorizontal, checked: widePage.value, action: () => (widePage.value = !widePage.value) },
+    { label: "Ver Markdown sin formato", icon: Code, checked: sourceMode.value, action: () => (sourceMode.value = !sourceMode.value) },
     "separator",
-    { label: "Exportar a PDF (imprimir)…", action: exportPdf },
+    { label: "Exportar a PDF (imprimir)…", icon: Printer, action: exportPdf },
     "separator",
-    { label: "Mover a la papelera", danger: true, action: () => emit("trashNote", file.id) },
+    { label: "Mover a la papelera", icon: Trash2, danger: true, action: () => emit("trashNote", file.id) },
   ];
 }
 
@@ -231,12 +232,12 @@ function tabMenu(event: MouseEvent, tabId: string) {
   const index = props.tabs.findIndex((t) => t.id === tabId);
   const close = (ids: string[]) => ids.forEach((id) => emit("closeTab", id));
   menu.open(event, [
-    { label: "Cerrar", shortcut: "Ctrl+W", action: () => close([tabId]) },
-    { label: "Cerrar las demás", disabled: props.tabs.length < 2, action: () => close(props.tabs.filter((t) => t.id !== tabId).map((t) => t.id)) },
-    { label: "Cerrar las de la derecha", disabled: index >= props.tabs.length - 1, action: () => close(props.tabs.slice(index + 1).map((t) => t.id)) },
-    { label: "Cerrar las de la izquierda", disabled: index <= 0, action: () => close(props.tabs.slice(0, index).map((t) => t.id)) },
+    { label: "Cerrar", icon: X, shortcut: "Ctrl+W", action: () => close([tabId]) },
+    { label: "Cerrar las demás", icon: CopyX, disabled: props.tabs.length < 2, action: () => close(props.tabs.filter((t) => t.id !== tabId).map((t) => t.id)) },
+    { label: "Cerrar las de la derecha", icon: ArrowRightToLine, disabled: index >= props.tabs.length - 1, action: () => close(props.tabs.slice(index + 1).map((t) => t.id)) },
+    { label: "Cerrar las de la izquierda", icon: ArrowLeftToLine, disabled: index <= 0, action: () => close(props.tabs.slice(0, index).map((t) => t.id)) },
     "separator",
-    { label: "Cerrar todas", action: () => close(props.tabs.map((t) => t.id)) },
+    { label: "Cerrar todas", icon: ListX, action: () => close(props.tabs.map((t) => t.id)) },
   ]);
 }
 
@@ -321,6 +322,13 @@ watch(
 );
 
 // ---------- Pestañas con teclado (patrón ARIA de tabs) ----------
+watch(
+  () => props.activeTabId,
+  (id) => {
+    if (id) document.getElementById("tab-" + id)?.closest(".tab-item")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: smooth() });
+  },
+  { flush: "post" },
+);
 function onTabKey(e: KeyboardEvent, index: number) {
   const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
   if (!delta) return;

@@ -2,7 +2,7 @@
 // Lista todas las etiquetas con su número de notas; al abrir una se cargan (y
 // cachean) las notas que la usan. Borrar una etiqueta la quita de todas sus notas.
 import { onMounted, ref } from "vue";
-import { ChevronRight } from "lucide-vue-next";
+import { ChevronRight, FileText, Trash2 } from "lucide-vue-next";
 import Modal from "./Modal.vue";
 import { errorMessage, type NoteSummary, type Tag } from "../lib/api";
 import { useNotesStore } from "../stores/notes";
@@ -18,7 +18,7 @@ const message = errorMessage;
 const loading = ref(true);
 const openTagId = ref<string | null>(null);
 const notesByTag = ref<Record<string, NoteSummary[]>>({});
-const notesLoading = ref<string | null>(null);
+const notesLoading = ref(new Set<string>());
 
 onMounted(async () => {
   try {
@@ -36,14 +36,14 @@ async function toggle(tagId: string) {
     return;
   }
   openTagId.value = tagId;
-  if (notesByTag.value[tagId]) return;
-  notesLoading.value = tagId;
+  if (notesByTag.value[tagId] || notesLoading.value.has(tagId)) return;
+  notesLoading.value.add(tagId);
   try {
     notesByTag.value[tagId] = await store.loadNotesByTag(tagId);
   } catch (e) {
     toast.error(message(e));
   } finally {
-    notesLoading.value = null;
+    notesLoading.value.delete(tagId);
   }
 }
 
@@ -80,16 +80,20 @@ async function remove(tag: Tag) {
         <div class="tags-row">
           <button type="button" class="tags-toggle" :aria-expanded="openTagId === tag.id" @click="toggle(tag.id)">
             <ChevronRight :size="14" class="tags-chevron" :class="{ open: openTagId === tag.id }" aria-hidden="true" />
-            <span class="tags-name">#{{ tag.name }}</span>
-            <small class="muted">{{ tag.noteCount }} nota(s)</small>
+            <span class="tags-name" :title="tag.name">#{{ tag.name }}</span>
+            <small class="count">{{ tag.noteCount }} {{ tag.noteCount === 1 ? "nota" : "notas" }}</small>
           </button>
-          <button type="button" class="btn danger" :aria-label="`Borrar etiqueta ${tag.name}`" @click="remove(tag)">Borrar</button>
+          <button type="button" class="icon-btn danger" title="Borrar etiqueta" :aria-label="`Borrar etiqueta ${tag.name}`" @click="remove(tag)">
+            <Trash2 :size="15" aria-hidden="true" />
+          </button>
         </div>
         <ul v-if="openTagId === tag.id" class="tags-notes">
-          <li v-if="notesLoading === tag.id" class="muted">Cargando notas…</li>
+          <li v-if="notesLoading.has(tag.id)" class="muted">Cargando notas…</li>
           <li v-else-if="!notesByTag[tag.id]?.length" class="muted">Sin notas.</li>
           <li v-for="note in notesByTag[tag.id]" :key="note.id">
-            <button type="button" class="tags-note" @click="choose(note.id)">{{ note.title }}</button>
+            <button type="button" class="tags-note" @click="choose(note.id)">
+              <FileText :size="14" aria-hidden="true" /><span>{{ note.title }}</span>
+            </button>
           </li>
         </ul>
       </li>
@@ -156,8 +160,21 @@ async function remove(tag: Tag) {
   margin: 2px 0 8px 22px;
   padding: 0;
 }
+.count {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tags-note svg {
+  flex: none;
+}
 .tags-note {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
   width: 100%;
   padding: 6px 8px;
   text-align: left;

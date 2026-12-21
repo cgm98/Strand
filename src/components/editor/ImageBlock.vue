@@ -4,7 +4,7 @@
 // añadir imágenes detrás y eliminar. Lo monta `imageWidget.ts` en CodeMirror;
 // los cambios vuelven al documento como Markdown, así que Ctrl+Z los deshace.
 import { computed, nextTick, ref, watch } from "vue";
-import { Code2, ImagePlus, Maximize2, Pencil, Trash2 } from "lucide-vue-next";
+import { Code2, ImagePlus, Link, Maximize2, Pencil, Trash2 } from "lucide-vue-next";
 import ImageLightbox from "../ImageLightbox.vue";
 import { imageUrl, parseImage, pickImageFiles, serializeImage, uploadImages } from "../../lib/images";
 import { useToast } from "../../composables/useToast";
@@ -67,13 +67,13 @@ async function addImages() {
 
 function openMenu(event: MouseEvent) {
   menu.open(event, [
-    { label: "Ampliar", disabled: !url.value || broken.value, action: () => (zoomed.value = true) },
-    { label: "Editar…", action: startEdit },
-    { label: "Añadir imágenes debajo…", disabled: busy.value, action: addImages },
-    { label: "Ver Markdown", disabled: props.editingSource, action: () => emit("editSource") },
-    { label: "Copiar enlace", action: () => navigator.clipboard.writeText(image.value?.src ?? "") },
+    { label: "Ampliar", icon: Maximize2, disabled: !url.value || broken.value, action: () => (zoomed.value = true) },
+    { label: "Editar…", icon: Pencil, action: startEdit },
+    { label: "Añadir imágenes debajo…", icon: ImagePlus, disabled: busy.value, action: addImages },
+    { label: "Ver Markdown", icon: Code2, disabled: props.editingSource, action: () => emit("editSource") },
+    { label: "Copiar enlace", icon: Link, action: () => navigator.clipboard.writeText(image.value?.src ?? "") },
     "separator",
-    { label: "Eliminar", danger: true, action: remove },
+    { label: "Eliminar", icon: Trash2, danger: true, action: remove },
   ]);
 }
 

@@ -1,9 +1,12 @@
 // Menú contextual propio (sustituye al del navegador). Estado global: App.vue
 // pinta un único <ContextMenu>; cualquier componente lo abre con `open`.
+import type { LucideIcon } from "lucide-vue-next";
 import { shallowRef } from "vue";
 
 export interface MenuItem {
   label: string;
+  icon?: LucideIcon;
+  group?: string;
   action?: () => unknown;
   shortcut?: string;
   disabled?: boolean;

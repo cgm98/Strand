@@ -34,6 +34,7 @@ async function load() {
 async function preview(id: string) {
   busy.value = true;
   error.value = "";
+  selected.value = null;
   confirmRestore.value = false;
   try {
     selected.value = await api.getNoteVersion(props.noteId, id);
@@ -57,11 +58,18 @@ async function restore() {
   }
 }
 
+function onShortcut(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "h") {
+    event.preventDefault();
+    if (!busy.value) emit("close");
+  }
+}
+
 onMounted(load);
 </script>
 
 <template>
-  <Modal title="Historial de versiones" size="lg" @close="!busy && emit('close')">
+  <Modal title="Historial de versiones" size="lg" @keydown="onShortcut" @close="!busy && emit('close')">
     <p v-if="loading" role="status" class="muted">Cargando versiones…</p>
     <div v-else-if="error" role="alert" class="error">{{ error }} <button type="button" class="btn" @click="load">Reintentar</button></div>
     <p v-else-if="!versions.length" class="muted">
@@ -75,11 +83,12 @@ onMounted(load);
           </button>
         </li>
       </ul>
-      <div class="history-preview">
+      <div :key="selected?.id" class="history-preview">
         <template v-if="selected">
           <h3>{{ selected.title }}</h3>
           <pre>{{ selected.body || "(Nota vacía)" }}</pre>
         </template>
+        <p v-else-if="busy" role="status">Cargando versión…</p>
         <p v-else class="muted">Elige una versión para ver su contenido.</p>
       </div>
     </div>

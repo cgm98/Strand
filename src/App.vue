@@ -5,7 +5,7 @@
 // autoguardado con control de versión, atajos y diálogos.
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronDown, PanelLeft, Search, Sparkles } from "lucide-vue-next";
+import { Archive, CalendarDays, Ellipsis, Clipboard, Copy, FilePlus, HardDrive, Import, Palette, PanelLeft, Scissors, Search, Settings, Sparkles, SquareDashed, Command, Tags, Trash2 } from "lucide-vue-next";
 import Sidebar from "./components/Sidebar.vue";
 import MarkdownEditor from "./components/editor/MarkdownEditor.vue";
 import CommandPalette, { type PaletteAction } from "./components/CommandPalette.vue";
@@ -42,7 +42,7 @@ const activeFileId = ref<string | null>(null);
 const showSidebar = ref(window.matchMedia("(min-width: 760px)").matches);
 const creatingNote = ref(false);
 const showAiCopilot = ref(false);
-const dialog = ref<"" | "palette" | "search" | "trash" | "vault" | "appearance" | "tags" | "preferences">("");
+const dialog = ref<"" | "palette" | "search" | "trash" | "vault" | "import" | "storage" | "appearance" | "tags" | "preferences">("");
 const sidebar = ref<InstanceType<typeof Sidebar>>();
 
 const titleOf = (id: string) => store.notes[id]?.title || store.summaries.find((s) => s.id === id)?.title || "Sin título";
@@ -303,34 +303,32 @@ async function deleteFolder(id: string) {
 }
 
 // ---------- Menú «Más» ----------
-function moreMenu(): MenuEntry[] {
-  return [
-    { label: "Papelera", action: () => (dialog.value = "trash") },
-    { label: "Etiquetas", action: () => (dialog.value = "tags") },
-    { label: "Copia de seguridad", action: () => (dialog.value = "vault") },
-    "separator",
-    { label: "Apariencia", action: () => (dialog.value = "appearance") },
-    { label: "Preferencias", action: () => (dialog.value = "preferences") },
-  ];
-}
+const menuActions = [
+  { id: "tags", group: "Organización", label: "Etiquetas", icon: Tags },
+  { id: "trash", group: "Organización", label: "Papelera", icon: Trash2 },
+  { id: "vault", group: "Datos", label: "Copia de seguridad", icon: Archive, keywords: "backup exportar zip" },
+  { id: "import", group: "Datos", label: "Importar notas", icon: Import, keywords: "migrar restaurar zip markdown obsidian cogni-vault" },
+  { id: "storage", group: "Datos", label: "Almacenamiento", icon: HardDrive, keywords: "limpieza borrar adjuntos imágenes" },
+  { id: "appearance", group: "Configuración", label: "Apariencia", icon: Palette, keywords: "temas css" },
+  { id: "preferences", group: "Configuración", label: "Preferencias", icon: Settings },
+] as const;
 
 function openMoreMenu(event: MouseEvent) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  contextMenu.openAt(rect.right - 220, rect.bottom + 4, moreMenu());
+  const entries: MenuEntry[] = menuActions.map(({ id, label, group, icon }) => ({
+    label, group, icon, action: () => (dialog.value = id),
+  }));
+  contextMenu.openAt(rect.right - 240, rect.bottom + 4, entries);
 }
 
 // ---------- Paleta y atajos ----------
 const paletteActions: PaletteAction[] = [
-  { id: "new", label: "Nueva nota", hint: "Ctrl+N" },
-  { id: "ai", label: "Copiloto de estudio: crear, revisar o expandir" },
-  { id: "daily", label: "Nota diaria de hoy" },
-  { id: "search", label: "Buscar en el contenido", hint: "Ctrl+K" },
-  { id: "trash", label: "Abrir la papelera" },
-  { id: "tags", label: "Etiquetas: ver y gestionar" },
-  { id: "preferences", label: "Preferencias" },
-  { id: "vault", label: "Copia de seguridad: exportar, importar, migrar" },
-  { id: "sidebar", label: "Mostrar u ocultar el explorador", hint: "Ctrl+\\" },
-  { id: "appearance", label: "Apariencia: temas y fragmentos CSS" },
+  { id: "new", label: "Nueva nota", hint: "Ctrl+N", icon: FilePlus },
+  { id: "daily", label: "Nota diaria de hoy", icon: CalendarDays },
+  { id: "search", label: "Buscar en el contenido", hint: "Ctrl+K", icon: Search },
+  { id: "ai", label: "Copiloto de estudio", keywords: "IA crear revisar expandir", icon: Sparkles },
+  { id: "sidebar", label: "Mostrar u ocultar el explorador", hint: "Ctrl+\\", icon: PanelLeft },
+  ...menuActions,
 ];
 
 function runAction(id: string) {
@@ -338,17 +336,24 @@ function runAction(id: string) {
   else if (id === "ai") showAiCopilot.value = true;
   else if (id === "daily") void createDailyNote();
   else if (id === "search") dialog.value = "search";
-  else if (id === "trash") dialog.value = "trash";
-  else if (id === "tags") dialog.value = "tags";
-  else if (id === "preferences") dialog.value = "preferences";
-  else if (id === "vault") dialog.value = "vault";
-  else if (id === "appearance") dialog.value = "appearance";
   else if (id === "sidebar") showSidebar.value = !showSidebar.value;
+  else {
+    const entry = menuActions.find((item) => item.id === id);
+    if (entry) dialog.value = entry.id;
+  }
 }
 
 function onKey(e: KeyboardEvent) {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.defaultPrevented || e.isComposing) return;
   const key = e.key.toLowerCase();
+  if (document.querySelector("dialog[open]")) {
+    if (!confirmRequest.value && ((key === "p" && dialog.value === "palette") || (key === "k" && dialog.value === "search"))) {
+      e.preventDefault();
+      dialog.value = "";
+    }
+    return;
+  }
   const toggle = (name: typeof dialog.value) => (dialog.value = dialog.value === name ? "" : name);
   if (key === "p") toggle("palette");
   else if (key === "k") toggle("search");
@@ -385,14 +390,14 @@ function onContextMenu(e: MouseEvent) {
   };
   contextMenu.open(e, [
     {
-      label: "Cortar",
+      label: "Cortar", icon: Scissors,
       shortcut: "Ctrl+X",
       disabled: !selected || field.readOnly,
       action: async () => (await navigator.clipboard.writeText(selected), replace("")),
     },
-    { label: "Copiar", shortcut: "Ctrl+C", disabled: !selected, action: () => navigator.clipboard.writeText(selected) },
+    { label: "Copiar", icon: Copy, shortcut: "Ctrl+C", disabled: !selected, action: () => navigator.clipboard.writeText(selected) },
     {
-      label: "Pegar",
+      label: "Pegar", icon: Clipboard,
       shortcut: "Ctrl+V",
       disabled: field.readOnly,
       action: async () => {
@@ -404,7 +409,7 @@ function onContextMenu(e: MouseEvent) {
       },
     },
     "separator",
-    { label: "Seleccionar todo", shortcut: "Ctrl+A", action: () => (field.focus(), field.select()) },
+    { label: "Seleccionar todo", icon: SquareDashed, shortcut: "Ctrl+A", action: () => (field.focus(), field.select()) },
   ]);
 }
 
@@ -470,15 +475,15 @@ const noteCount = computed(() => store.summaries.length);
       </span>
       <span class="app-count">{{ noteCount }} notas</span>
       <div class="app-actions">
-        <button type="button" class="header-btn ai-header-btn" title="Abrir copiloto de estudio" @click="showAiCopilot = true">
-          <Sparkles :size="14" aria-hidden="true" /><span>Copiloto IA</span>
+        <button type="button" aria-label="Copiloto IA" class="header-btn ai-header-btn" title="Abrir copiloto de estudio" @click="showAiCopilot = true">
+          <Sparkles :size="16" aria-hidden="true" /><span>Copiloto IA</span>
         </button>
-        <button type="button" class="header-btn" title="Abrir nota o acción (Ctrl+P)" @click="dialog = 'palette'"><span>Ir a…</span><kbd>Ctrl P</kbd></button>
-        <button type="button" class="header-btn" title="Buscar en el contenido (Ctrl+K)" @click="dialog = 'search'">
-          <Search :size="14" aria-hidden="true" /><span>Buscar</span><kbd>Ctrl K</kbd>
+        <button type="button" aria-label="Ir a…" class="header-btn" title="Abrir nota o acción (Ctrl+P)" @click="dialog = 'palette'"><Command :size="16" aria-hidden="true" /><span>Ir a…</span><kbd>Ctrl P</kbd></button>
+        <button type="button" aria-label="Buscar" class="header-btn" title="Buscar en el contenido (Ctrl+K)" @click="dialog = 'search'">
+          <Search :size="16" aria-hidden="true" /><span>Buscar</span><kbd>Ctrl K</kbd>
         </button>
-        <button type="button" class="header-btn" aria-haspopup="menu" title="Más opciones" @click="openMoreMenu">
-          <span>Más</span><ChevronDown :size="14" aria-hidden="true" />
+        <button type="button" aria-label="Más" class="header-btn" aria-haspopup="menu" title="Más opciones" @click="openMoreMenu">
+          <span>Más</span><Ellipsis :size="16" aria-hidden="true" />
         </button>
       </div>
     </header>
@@ -556,7 +561,11 @@ const noteCount = computed(() => store.summaries.length);
       @insert="insertAiResponse"
       @notify="(type, text) => toast.show(text, type)"
     />
-    <VaultDialog v-if="dialog === 'vault'" @close="dialog = ''" @changed="reloadAll" />
+    <VaultDialog
+      v-if="dialog === 'vault' || dialog === 'import' || dialog === 'storage'"
+      :mode="dialog"
+      @markdown="(files) => importMarkdownFiles(null, files)"
+      @close="dialog = ''" @changed="reloadAll" />
     <AppearanceDialog v-if="dialog === 'appearance'" @close="dialog = ''" />
 
     <Modal v-if="confirmRequest" :title="confirmRequest.title" size="sm" @close="answer(false)">
@@ -571,12 +580,12 @@ const noteCount = computed(() => store.summaries.length);
 
     <ContextMenu />
 
-    <ul class="toasts" aria-live="polite" aria-label="Avisos">
+    <TransitionGroup tag="ul" name="notice" class="toasts" aria-live="polite" aria-label="Avisos">
       <li v-for="t in toast.toasts.value" :key="t.id" class="toast" :class="t.type" :role="t.type === 'error' ? 'alert' : undefined">
         <span>{{ t.text }}</span>
         <button type="button" class="toast-close" aria-label="Cerrar aviso" @click="toast.dismiss(t.id)">×</button>
       </li>
-    </ul>
+    </TransitionGroup>
   </div>
 </template>
 
@@ -625,14 +634,16 @@ const noteCount = computed(() => store.summaries.length);
   gap: 6px;
   min-height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--muted);
+  color: var(--fg);
   font-size: 12px;
 }
 .header-btn:hover {
-  color: var(--fg);
+  background: var(--surface-2);
+}
+.header-btn kbd {
+  color: var(--muted);
+  font-size: 11px;
 }
 .ai-header-btn {
   color: var(--primary);
@@ -703,6 +714,10 @@ const noteCount = computed(() => store.summaries.length);
   line-height: 1;
   padding: 0 2px;
 }
+@media (max-width: 540px) {
+  .header-btn span { display: none; }
+  .header-btn { padding: 0 7px; }
+}
 @media (max-width: 759px) {
   .app-count,
   .header-btn kbd {
@@ -710,6 +725,7 @@ const noteCount = computed(() => store.summaries.length);
   }
   .app-main .file-explorer {
     position: absolute;
+    height: auto;
     top: 44px;
     bottom: 0;
     left: 0;
