@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Preferencias generales (no de apariencia: eso tiene su propio diálogo).
 import { onMounted, reactive, ref } from "vue";
+import { library } from "../lib/library";
 import { Plug, Unplug } from "lucide-vue-next";
 import { AUTOSAVE_DELAYS, usePreferences } from "../composables/usePreferences";
 import { api, errorMessage, type McpClientStatus } from "../lib/api";
@@ -8,6 +9,19 @@ import Modal from "./Modal.vue";
 
 const emit = defineEmits<{ (e: "close"): void }>();
 const preferences = usePreferences();
+const hotkey = ref(library.shortcut);
+const shortcutError = ref("");
+async function setShortcut() {
+  try {
+    await api.captureShortcut(hotkey.value);
+    library.shortcut = hotkey.value;
+    shortcutError.value = "";
+  } catch (e) {
+    shortcutError.value = errorMessage(e);
+    hotkey.value = library.shortcut;
+    await api.captureShortcut(library.shortcut).catch(() => {});
+  }
+}
 
 // Estado de "Conectar con IA": nunca se cachea en localStorage (a diferencia
 // del resto de Preferencias) porque vive en archivos que algo fuera de
@@ -49,6 +63,19 @@ onMounted(loadClients);
 
 <template>
   <Modal title="Preferencias" size="md" @close="emit('close')">
+    <section class="pref-section">
+      <h3>Nota rápida</h3>
+      <label
+        >Atajo global
+        <select v-model="hotkey" class="field" @change="setShortcut">
+          <option value="">Desactivado</option>
+          <option value="CommandOrControl+Alt+N">Ctrl / ⌘ + Alt + N</option>
+          <option value="CommandOrControl+Alt+Space">Ctrl / ⌘ + Alt + Espacio</option>
+          <option value="Control+Shift+F12">Ctrl + Mayús + F12</option>
+        </select></label
+      >
+      <p v-if="shortcutError" role="alert">{{ shortcutError }}</p>
+    </section>
     <section class="pref-section" aria-labelledby="pref-autosave">
       <h3 id="pref-autosave">Autoguardado</h3>
       <p class="pref-help">Cuánto esperar después de dejar de escribir antes de guardar.</p>

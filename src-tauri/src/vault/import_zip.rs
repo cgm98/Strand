@@ -17,7 +17,7 @@ use crate::vault::{
     MAX_NOTE_BYTES, basename, dedupe_tags, normalize_ts, note_exists, note_id_exists, parse_frontmatter, rewrite_image_refs, FolderPaths,
 };
 
-const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg"];
+const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf", "ogg", "webm", "wav", "m4a", "mp3"];
 
 /// Sección de relaciones del export de cogni-vault cuando no tenía ninguna.
 static EMPTY_CONNECTIONS: LazyLock<Regex> =

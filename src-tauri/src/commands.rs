@@ -31,7 +31,7 @@ impl AppState {
 }
 
 /// Ejecuta trabajo pesado de BD fuera del runtime async.
-async fn blocking<T, F>(state: &AppState, f: F) -> AppResult<T>
+pub(crate) async fn blocking<T, F>(state: &AppState, f: F) -> AppResult<T>
 where
     T: Send + 'static,
     F: FnOnce(&Connection, &std::path::Path) -> AppResult<T> + Send + 'static,
@@ -347,6 +347,15 @@ pub async fn ask_ai(client: String, prompt: String) -> AppResult<String> {
         use std::io::Write;
         use std::process::{Command, Stdio};
         let mut cmd = match client.as_str() {
+            id if id.starts_with("ollama:") => {
+                let model = &id[7..];
+                if model.is_empty() || model.starts_with('-') || !model.bytes().all(|b| b.is_ascii_alphanumeric() || b".:_-".contains(&b)) {
+                    return Err(AppError::validation("Nombre de modelo no válido"));
+                }
+                let mut c = Command::new("ollama");
+                c.args(["run", model]);
+                c
+            }
             "codex" => { let mut c = Command::new("codex"); c.args(["exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"]); c }
             "claude-code" => { let mut c = Command::new("claude"); c.args(["-p", "--tools", ""]); c }
             "gemini" => { let mut c = Command::new("gemini"); c.args(["-p", "Responde a la solicitud recibida por entrada estándar."]); c }

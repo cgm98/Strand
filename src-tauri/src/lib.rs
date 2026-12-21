@@ -4,6 +4,8 @@ mod commands;
 pub mod db;
 pub mod error;
 mod mcp_clients;
+mod library;
+mod protection;
 pub mod models;
 pub mod repo;
 mod util;
@@ -23,6 +25,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // ~/.local/share/io.github.cgm98.strand (o la ruta del sandbox en Flatpak)
             let data_dir = app.path().app_data_dir()?;
@@ -38,6 +41,9 @@ pub fn run() {
             attachments::serve(&state.attachments_dir, request.uri().path())
         })
         .invoke_handler(tauri::generate_handler![
+            library::library_entries,library::media_bytes,library::list_media,library::media_text,
+            library::open_capture,library::capture_shortcut,library::note_git,
+            protection::protected_save,protection::protected_read,
             commands::get_app_info,
             commands::list_folders,
             commands::folder_tree,

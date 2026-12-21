@@ -208,6 +208,7 @@ export const useNotesStore = defineStore("notes", () => {
     loadError,
     folderItems,
     files,
+    cache,
     loadAll,
     refreshFolders,
     ensureNote,

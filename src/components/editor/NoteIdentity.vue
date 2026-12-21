@@ -4,11 +4,23 @@ import { ImagePlus, Plus, X, Settings2 } from "lucide-vue-next";
 import { frontmatter, updateProperties } from "../../lib/frontmatter";
 import { imageUrl, pickImageFiles, uploadImages } from "../../lib/images";
 import { useToast } from "../../composables/useToast";
-const props = defineProps<{ source: string }>();
-const emit = defineEmits<{ change: [old: string, insert: string] }>();
+import type { Card } from "../../lib/library";
+const props = defineProps<{ source: string; cards?: Card[]; id?: string }>();
+const emit = defineEmits<{ open: [id: string]; change: [old: string, insert: string] }>();
 const data = computed(() => frontmatter(props.source));
 const field = (name: string) => data.value?.fields.find((f) => f.name === name)?.text ?? "";
 const cover = computed(() => imageUrl(field("cover")));
+const relations = computed(() => {
+  const result: { key: string; title: string; id: string }[] = [];
+  for (const card of props.cards ?? []) {
+    if (card.id === props.id) continue;
+    for (const [k, v] of Object.entries(card.fields))
+      if (k.startsWith("rel.") && v === props.id) result.push({ key: "← " + k.slice(4), title: card.title, id: card.id });
+    for (const f of data.value?.fields ?? [])
+      if (f.name.startsWith("rel.") && f.text === card.id) result.push({ key: f.name.slice(4) + " →", title: card.title, id: card.id });
+  }
+  return result;
+});
 const open = ref(false);
 const rows = ref<{ key: string; value: string; original: string }[]>([]);
 const icon = ref(""),
@@ -67,6 +79,9 @@ function save() {
       <span v-if="field('icon')" class="icon">{{ field("icon") }}</span>
       <button type="button" :aria-expanded="open" @click="open ? (open = false) : edit()"><Settings2 :size="14" />Portada y propiedades</button>
     </div>
+    <div v-if="relations.length" class="summary">
+      <button v-for="r in relations" :key="r.key + r.id" type="button" @click="emit('open', r.id)">{{ r.key }} {{ r.title }}</button>
+    </div>
     <form v-if="open" @submit.prevent="save" @keydown.esc.stop="open = false">
       <label>Icono <input v-model="icon" placeholder="📚" maxlength="32" /></label>
       <label
@@ -75,11 +90,15 @@ function save() {
       ></label>
       <div v-for="(row, i) in rows" :key="i" class="pair">
         <input v-model="row.key" required :readonly="!!row.original" aria-label="Nombre de propiedad" placeholder="Propiedad" />
-        <input v-model="row.value" aria-label="Valor" placeholder="Valor" />
+        <select v-if="row.key.startsWith('rel.')" v-model="row.value" class="field" aria-label="Nota relacionada">
+          <option v-for="card in cards" :key="card.id" :value="card.id">{{ card.title }}</option>
+        </select>
+        <input v-else v-model="row.value" aria-label="Valor" placeholder="Valor" />
         <button type="button" title="Quitar propiedad" @click="rows.splice(i, 1)"><X :size="15" /></button>
       </div>
       <small v-if="data?.fields.some((f) => !f.editable)">Los valores complejos se conservan. Puedes editarlos en modo Markdown.</small>
       <footer>
+        <button type="button" @click="rows.push({ key: 'rel.relacionada', original: '', value: '' })">Relación</button>
         <button type="button" @click="rows.push({ key: '', original: '', value: '' })"><Plus :size="14" />Propiedad</button>
         <button type="button" @click="open = false">Cancelar</button><button class="btn primary" type="submit">Aplicar</button>
       </footer>

@@ -107,7 +107,19 @@ pub fn is_safe_name(name: &str) -> bool {
 
 /// Extensión según los bytes reales, no según lo que diga el cliente.
 pub fn sniff_ext(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if bytes.starts_with(b"%PDF-") {
+        Some("pdf")
+    } else if bytes.starts_with(b"OggS") {
+        Some("ogg")
+    } else if bytes.starts_with(b"\x1a\x45\xdf\xa3") {
+        Some("webm")
+    } else if bytes.get(4..8) == Some(b"ftyp") {
+        Some("m4a")
+    } else if bytes.get(8..12) == Some(b"WAVE") && bytes.starts_with(b"RIFF") {
+        Some("wav")
+    } else if bytes.starts_with(b"ID3") || bytes.starts_with(&[0xff,0xfb]) {
+        Some("mp3")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("png")
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Some("jpg")
@@ -128,6 +140,12 @@ pub fn mime_for(name: &str) -> &'static str {
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
         Some("webp") => "image/webp",
+        Some("pdf") => "application/pdf",
+        Some("ogg") => "audio/ogg",
+        Some("webm") => "audio/webm",
+        Some("m4a") => "audio/mp4",
+        Some("wav") => "audio/wav",
+        Some("mp3") => "audio/mpeg",
         Some("svg") => "image/svg+xml",
         _ => "application/octet-stream",
     }
@@ -154,10 +172,10 @@ pub fn save(dir: &Path, bytes: &[u8]) -> AppResult<String> {
         return Err(AppError::validation("La imagen está vacía"));
     }
     if bytes.len() > MAX_BYTES {
-        return Err(AppError::validation("La imagen supera el máximo de 20 MB"));
+        return Err(AppError::validation("El archivo supera el máximo de 20 MB"));
     }
     let ext = sniff_ext(bytes)
-        .ok_or_else(|| AppError::validation("Formato no admitido (png, jpg, gif, webp o svg)"))?;
+        .ok_or_else(|| AppError::validation("Formato no admitido. Elige una imagen, un PDF o un audio compatible."))?;
     fs::create_dir_all(dir)?;
     let name = format!("img-{}.{ext}", new_id());
     write_atomic(&dir.join(&name), bytes)?;

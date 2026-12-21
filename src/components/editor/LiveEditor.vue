@@ -287,6 +287,11 @@ function onLayoutLink(event: MouseEvent) {
   } else followLink({ note: link.dataset.noteLink, url: link.href });
 }
 function followLink(link: { note?: string; url?: string }) {
+  const file = /^attachments\/([a-zA-Z0-9._-]+)$/.exec(link.url ?? "");
+  if (file) {
+    window.dispatchEvent(new CustomEvent("strand-media", { detail: file[1] }));
+    return;
+  }
   if (link.note) return emit("wikiLinkClick", link.note);
   try {
     const url = new URL(link.url!);

@@ -30,6 +30,7 @@ import {
 import ReadingPanel from "./ReadingPanel.vue";
 import { readPreferences, readingKey } from "./reading";
 import NoteIdentity from "./NoteIdentity.vue";
+import { isProtected, type Card } from "../../lib/library";
 import LiveEditor from "./LiveEditor.vue";
 import NoteOutline from "./NoteOutline.vue";
 import NoteBreadcrumb from "../NoteBreadcrumb.vue";
@@ -45,6 +46,7 @@ import type { FileItem, FolderItem, SaveStatus, TabItem } from "../../types";
 import "./editor.css";
 
 const props = defineProps<{
+  cards: Card[];
   files: FileItem[];
   folders: FolderItem[];
   activeFileId: string | null;
@@ -65,6 +67,7 @@ const emit = defineEmits<{
   (e: "trashNote", fileId: string): void;
   (e: "resolveConflict", fileId: string, action: "reload" | "overwrite"): void;
   (e: "wikiLinkClick", target: string): void;
+  (e: "unlock"): void;
   (e: "openNote", fileId: string): void;
   (e: "fileRestored", note: Note): void;
   (e: "notify", type: "success" | "error" | "info", text: string): void;
@@ -501,7 +504,12 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
       role="tabpanel"
       :aria-labelledby="activeTab ? 'tab-' + activeTab.id : undefined"
     >
-      <div class="editor-body">
+      <div v-if="isProtected(activeNote.body)" class="editor-empty">
+        <h2>{{ activeNote.title }}</h2>
+        <p>Contenido protegido</p>
+        <button class="btn primary" @click="emit('unlock')">Desbloquear</button>
+      </div>
+      <div v-else class="editor-body">
         <div class="canvas-area">
           <div ref="canvas" class="main-canvas" @click="onCanvasClick">
             <div class="textarea-wrapper">
@@ -509,8 +517,11 @@ const words = (text: string) => (text.trim() ? text.trim().split(/\s+/).length :
                 <NoteBreadcrumb class="editor-breadcrumbs" :segments="breadcrumbs" :name="activeNote.title" />
                 <NoteIdentity
                   v-if="!sourceMode"
+                  :id="activeFile.id"
                   :key="activeFile.id"
+                  :cards="cards"
                   :source="activeNote.body"
+                  @open="(id) => emit('openNote', id)"
                   @change="(old, insert) => liveEditor?.properties(old, insert)"
                 />
                 <label class="sr-only" for="note-title">Título de la nota</label>

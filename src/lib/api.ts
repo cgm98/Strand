@@ -222,7 +222,22 @@ export interface AppearanceState {
   settings: AppearanceSettings;
 }
 
+export interface Media {
+  name: string;
+  size: number;
+  mime: string;
+}
 export const api = {
+  libraryEntries: () => invoke<import("./library").Entry[]>("library_entries"),
+  mediaBytes: (name: string) => invoke<ArrayBuffer>("media_bytes", { name }),
+  listMedia: () => invoke<Media[]>("list_media"),
+  mediaText: (name: string, lang: string) => invoke<string>("media_text", { name, lang }),
+  noteGit: (id: string, action: string) => invoke<string>("note_git", { id, action }),
+  protectedRead: (id: string, password: string) => invoke<string>("protected_read", { id, password }),
+  protectedSave: (id: string, version: number, password: string, content?: string) =>
+    invoke<Note>("protected_save", { id, version, password, content: content ?? null }),
+  openCapture: () => invoke<void>("open_capture"),
+  captureShortcut: (shortcut: string) => invoke<void>("capture_shortcut", { shortcut }),
   // App
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
 

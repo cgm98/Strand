@@ -17,6 +17,7 @@ finish-args:
   - --socket=fallback-x11
   - --socket=wayland
   - --device=dri
+  - --socket=pulseaudio
   # Strand es 100% local (ver CSP en tauri.conf.json: connect-src 'self'),
   # por eso NO se pide --share=network.
   # El selector de archivos (tauri-plugin-dialog) usa el portal de xdg-desktop-portal,

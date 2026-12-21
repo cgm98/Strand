@@ -4,6 +4,16 @@ import { ref, watch, nextTick } from "vue";
 import { sanitizeHtml } from "../../lib/sanitize";
 import { renderMarkdown } from "../../lib/markdown";
 import { parseMarkdownTable, serializeMarkdownTable, pasteTableCells, sortTableRows } from "./markdownTable";
+import { calculate, columnLabel } from "./formulas";
+function total() {
+  const col = active.value.column;
+  const label = columnLabel(col);
+  const rows = table.value.rows;
+  rows.push(table.value.alignments.map((_, i) => (i === col ? "=SUMA(" + label + "2:" + label + rows.length + ")" : "")));
+  editing.value = false;
+  active.value = { row: rows.length - 1, column: col };
+  commit();
+}
 const props = defineProps<{ source: string }>();
 const emit = defineEmits<{ (e: "change", source: string): void; (e: "undo"): void; (e: "redo"): void }>();
 const table = ref(parseMarkdownTable(props.source));
@@ -117,6 +127,7 @@ function paste(event: ClipboardEvent, row: number, column: number) {
 <template>
   <div ref="root" class="editable-table" :class="{ compact }">
     <div class="table-controls" role="group" aria-label="Editar tabla">
+      <button type="button" :disabled="table.rows.length < 2" title="Sumar la columna seleccionada al final de la tabla" @click="total">Σ Suma</button>
       <button type="button" title="Insertar fila debajo" @click="addRow()"><Plus />Fila</button>
       <button type="button" title="Insertar columna a la derecha" @click="addColumn"><Plus />Columna</button>
       <button type="button" title="Duplicar fila" aria-label="Duplicar fila" :disabled="!active.row" @click="addRow(true)"><CopyPlus /></button>
@@ -187,7 +198,8 @@ function paste(event: ClipboardEvent, row: number, column: number) {
                 @keydown="navigate($event, r, c)"
                 @click="select(r, c)"
               >
-                <span v-if="cell" class="markdown-reading" v-html="preview(cell)"></span><span v-else class="empty-cell">Escribir…</span>
+                <span v-if="cell" class="markdown-reading" v-html="preview(calculate(cell, table.rows, r, c))"></span
+                ><span v-else class="empty-cell">Escribir…</span>
               </button>
             </component>
           </tr>

@@ -2,7 +2,22 @@
 // Portado de cogni-vault (Sidebar/Index.vue). Cambios: sin espacios/cerebros
 // (todo son carpetas), raíz = null, accesibilidad del árbol y textos.
 import { computed, nextTick, ref, watch } from "vue";
-import { ChevronRight, ChevronsDownUp, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, Import, Link, MoreHorizontal, Pencil, Search, Trash2 } from "lucide-vue-next";
+import {
+  ChevronRight,
+  ChevronsDownUp,
+  FilePlus,
+  FileText,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  Import,
+  Link,
+  MoreHorizontal,
+  Pencil,
+  Search,
+  Trash2,
+} from "lucide-vue-next";
 import { folderPath, isWithin, treeRows, type TreeRow } from "../lib/noteTree";
 import type { FileItem, FolderItem } from "../types";
 import { useContextMenu, type MenuEntry } from "../composables/useContextMenu";
@@ -169,7 +184,8 @@ function noteMenu(event: MouseEvent, file: FileItem) {
   menu.open(event, [
     { label: "Abrir", icon: FileText, action: () => emit("selectFile", file.id) },
     {
-      label: "Mover a", icon: FolderInput,
+      label: "Mover a",
+      icon: FolderInput,
       children: [
         { label: "Raíz", checked: !file.folderId, action: () => emit("moveNote", file.id, null) },
         ...sortedFolders.value.map((f) => ({ label: f.label, checked: file.folderId === f.id, action: () => emit("moveNote", file.id, f.id) })),
@@ -202,7 +218,8 @@ function folderMenuItems(folder: FolderItem): MenuEntry[] {
     { label: "Importar archivos .md…", icon: Import, action: () => importInput.value?.click() },
     "separator",
     {
-      label: "Mover a la papelera…", icon: Trash2,
+      label: "Mover a la papelera…",
+      icon: Trash2,
       danger: true,
       action: async () => {
         const ok = await confirm({
@@ -404,7 +421,7 @@ defineExpose({ focusFilter });
 
 <style scoped>
 .file-explorer {
-  width: 280px;
+  width: var(--tree-width, 280px);
   min-width: 220px;
   flex-shrink: 0;
   height: 100%;

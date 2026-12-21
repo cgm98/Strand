@@ -262,7 +262,9 @@ onBeforeUnmount(() => {
   color: var(--muted);
 }
 @media (max-width: 740px) {
-  .mermaid-help { display: none; }
+  .mermaid-help {
+    display: none;
+  }
 }
 .mermaid-viewport {
   flex: 1;

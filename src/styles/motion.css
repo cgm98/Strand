@@ -42,7 +42,9 @@
   .notice-enter-active,
   .notice-move,
   .notice-leave-active {
-    transition: transform 180ms var(--ease-out), opacity 140ms ease;
+    transition:
+      transform 180ms var(--ease-out),
+      opacity 140ms ease;
   }
   .notice-enter-from,
   .notice-leave-to {
@@ -53,14 +55,37 @@
     pointer-events: none;
   }
 
-  :where(.icon-btn, .tree-row, .tab-item, .tab-close, .palette-item, .hit,
-         .ctx-item, .outline-link, .ai-action, .ap-segment, .table-cell,
-         .cm-block-header button, .img-actions button, .lightbox-toolbar button,
-         .mermaid-dialog-toolbar button, .field) {
-    transition: background-color 120ms, color 120ms, border-color 120ms, box-shadow 120ms;
+  :where(
+    .icon-btn,
+    .tree-row,
+    .tab-item,
+    .tab-close,
+    .palette-item,
+    .hit,
+    .ctx-item,
+    .outline-link,
+    .ai-action,
+    .ap-segment,
+    .table-cell,
+    .cm-block-header button,
+    .img-actions button,
+    .lightbox-toolbar button,
+    .mermaid-dialog-toolbar button,
+    .field
+  ) {
+    transition:
+      background-color 120ms,
+      color 120ms,
+      border-color 120ms,
+      box-shadow 120ms;
   }
-  .btn, .icon-btn {
-    transition: background-color 120ms, color 120ms, border-color 120ms, scale 100ms var(--ease-out);
+  .btn,
+  .icon-btn {
+    transition:
+      background-color 120ms,
+      color 120ms,
+      border-color 120ms,
+      scale 100ms var(--ease-out);
   }
   :is(.btn, .icon-btn):active:not(:disabled) {
     scale: 0.96;
@@ -68,14 +93,25 @@
 }
 
 @keyframes show-content {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 @keyframes panel-in {
-  from { opacity: 0; transform: translateX(var(--slide-x)); }
+  from {
+    opacity: 0;
+    transform: translateX(var(--slide-x));
+  }
 }
 @keyframes open-card {
-  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
 }
 @keyframes reveal-content {
-  from { opacity: 0; transform: translateY(var(--slide-y, 5px)); }
+  from {
+    opacity: 0;
+    transform: translateY(var(--slide-y, 5px));
+  }
 }

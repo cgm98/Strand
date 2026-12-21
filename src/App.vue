@@ -3,9 +3,37 @@
 // cerebros, facetas ni inspector epistémico. Coordina pestañas y el copiloto
 // de estudio, además de
 // autoguardado con control de versión, atajos y diálogos.
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { listen } from "@tauri-apps/api/event";
+import { Library, Mic, LockKeyhole, GitBranch, NotebookPen, Files } from "lucide-vue-next";
+import LibraryPanel from "./components/LibraryPanel.vue";
+import PanelDivider from "./components/PanelDivider.vue";
+import TemplateDialog from "./components/TemplateDialog.vue";
+import MediaLibrary from "./components/MediaLibrary.vue";
+import ProtectedNote from "./components/ProtectedNote.vue";
+import GitHistory from "./components/GitHistory.vue";
+import { library, describe, isProtected, type Entry } from "./lib/library";
+import { watch, shallowRef, computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Archive, CalendarDays, Ellipsis, Clipboard, Copy, FilePlus, HardDrive, Import, Palette, PanelLeft, Scissors, Search, Settings, Sparkles, SquareDashed, Command, Tags, Trash2 } from "lucide-vue-next";
+import {
+  Archive,
+  CalendarDays,
+  Ellipsis,
+  Clipboard,
+  Copy,
+  FilePlus,
+  HardDrive,
+  Import,
+  Palette,
+  PanelLeft,
+  Scissors,
+  Search,
+  Settings,
+  Sparkles,
+  SquareDashed,
+  Command,
+  Tags,
+  Trash2,
+} from "lucide-vue-next";
 import Sidebar from "./components/Sidebar.vue";
 import MarkdownEditor from "./components/editor/MarkdownEditor.vue";
 import CommandPalette, { type PaletteAction } from "./components/CommandPalette.vue";
@@ -42,9 +70,69 @@ const activeFileId = ref<string | null>(null);
 const showSidebar = ref(window.matchMedia("(min-width: 760px)").matches);
 const creatingNote = ref(false);
 const showAiCopilot = ref(false);
-const dialog = ref<"" | "palette" | "search" | "trash" | "vault" | "import" | "storage" | "appearance" | "tags" | "preferences">("");
+const dialog = ref<
+  "" | "templates" | "media" | "git" | "lock" | "palette" | "search" | "trash" | "vault" | "import" | "storage" | "appearance" | "tags" | "preferences"
+>("");
 const sidebar = ref<InstanceType<typeof Sidebar>>();
 
+const wide = ref(false);
+const mediaName = ref("");
+const entries = shallowRef(new Map<string, Entry>());
+let requestIndex = 0;
+async function refreshIndex() {
+  const ticket = ++requestIndex;
+  try {
+    const rows = await api.libraryEntries();
+    if (ticket === requestIndex) entries.value = new Map(rows.map((r) => [r.id, r]));
+  } catch (e) {
+    toast.error(message(e));
+  }
+}
+let timer: ReturnType<typeof setTimeout>;
+watch(
+  () => store.summaries.map((n) => [n.id, n.updatedAt, store.noteTags[n.id]?.map((t) => t.id)]),
+  () => {
+    clearTimeout(timer);
+    timer = setTimeout(refreshIndex, 350);
+  },
+);
+const cards = computed(() => store.summaries.map((n) => describe(n, entries.value.get(n.id))));
+const current = computed(() => (activeFileId.value ? store.notes[activeFileId.value] : undefined));
+const locked = computed(() => isProtected(current.value?.body ?? ""));
+function toggleLibrary() {
+  library.panel = !library.panel;
+  wide.value = library.panel && window.innerWidth < 950;
+  if (wide.value) showSidebar.value = false;
+}
+function media(name = "") {
+  mediaName.value = name;
+  dialog.value = "media";
+}
+function quick() {
+  void api.openCapture().catch((e) => toast.error(message(e)));
+}
+async function noteDialog(kind: "lock" | "git") {
+  const id = activeFileId.value;
+  if (id && (await persist(id)) && activeFileId.value === id) dialog.value = kind;
+}
+function insertMedia(text: string) {
+  if (!current.value || locked.value) return;
+  updateContent(current.value.id, current.value.body + "\n\n" + text + "\n");
+  dialog.value = "";
+}
+function stored(note: import("./lib/api").Note) {
+  clearSaveTracking(note.id);
+  store.cache(note);
+  dialog.value = "";
+  void refreshIndex();
+}
+async function newFromDialog(title: string, body: string) {
+  const id = await createFile(null, title, body);
+  if (id) dialog.value = "";
+}
+function onMedia(e: Event) {
+  media((e as CustomEvent<string>).detail);
+}
 const titleOf = (id: string) => store.notes[id]?.title || store.summaries.find((s) => s.id === id)?.title || "Sin título";
 
 // ---------- Autoguardado ----------
@@ -63,7 +151,7 @@ const { saveStates, saveErrors, hasUnsavedChanges, scheduleSave, persist, saveNo
 
 function updateContent(id: string, content: string) {
   const note = store.notes[id];
-  if (!note || note.body === content) return;
+  if (!note || isProtected(note.body) || note.body === content) return;
   note.body = content;
   scheduleSave(id);
 }
@@ -115,6 +203,8 @@ async function openFile(id: string) {
     return;
   }
   if (request !== openRequest) return;
+  if (wide.value || window.innerWidth < 950) library.panel = false;
+  wide.value = false;
   activeFileId.value = id;
   const existing = tabs.value.find((t) => t.fileId === id);
   if (existing) activeTabId.value = existing.id;
@@ -304,6 +394,14 @@ async function deleteFolder(id: string) {
 }
 
 // ---------- Menú «Más» ----------
+const extraActions = [
+  { id: "library", label: "Biblioteca y vistas", icon: Library, action: toggleLibrary },
+  { id: "templates", label: "Tipos y plantillas", icon: Files, action: () => (dialog.value = "templates") },
+  { id: "quick", label: "Nota rápida", icon: NotebookPen, action: quick },
+  { id: "media", label: "Archivos y grabaciones", icon: Mic, action: () => media() },
+  { id: "git", label: "Historial Git local", icon: GitBranch, action: () => noteDialog("git") },
+  { id: "lock", label: "Proteger o desbloquear nota", icon: LockKeyhole, action: () => noteDialog("lock") },
+];
 const menuActions = [
   { id: "tags", group: "Organización", label: "Etiquetas", icon: Tags },
   { id: "trash", group: "Organización", label: "Papelera", icon: Trash2 },
@@ -317,8 +415,12 @@ const menuActions = [
 function openMoreMenu(event: MouseEvent) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const entries: MenuEntry[] = menuActions.map(({ id, label, group, icon }) => ({
-    label, group, icon, action: () => (dialog.value = id),
+    label,
+    group,
+    icon,
+    action: () => (dialog.value = id),
   }));
+  entries.unshift(...extraActions.map((a) => ({ ...a, group: "Biblioteca", disabled: ["lock", "git"].includes(a.id) && !current.value })));
   contextMenu.openAt(rect.right - 240, rect.bottom + 4, entries);
 }
 
@@ -329,10 +431,16 @@ const paletteActions: PaletteAction[] = [
   { id: "search", label: "Buscar en el contenido", hint: "Ctrl+K", icon: Search },
   { id: "ai", label: "Copiloto de estudio", keywords: "IA crear revisar expandir", icon: Sparkles },
   { id: "sidebar", label: "Mostrar u ocultar el explorador", hint: "Ctrl+\\", icon: PanelLeft },
+  ...extraActions,
   ...menuActions,
 ];
 
 function runAction(id: string) {
+  const extra = extraActions.find((a) => a.id === id);
+  if (extra) {
+    extra.action();
+    return;
+  }
   if (id === "new") void createFile();
   else if (id === "ai") showAiCopilot.value = true;
   else if (id === "daily") void createDailyNote();
@@ -358,6 +466,8 @@ function onKey(e: KeyboardEvent) {
   const toggle = (name: typeof dialog.value) => (dialog.value = dialog.value === name ? "" : name);
   if (key === "p") toggle("palette");
   else if (key === "k") toggle("search");
+  else if (key === "n" && e.shiftKey) quick();
+  else if (key === "l" && e.shiftKey) toggleLibrary();
   else if (key === "n" && !e.shiftKey) void createFile();
   else if (key === "s") activeFileId.value && void saveNow(activeFileId.value);
   else if (key === "w") activeTabId.value && void closeTab(activeTabId.value);
@@ -391,14 +501,16 @@ function onContextMenu(e: MouseEvent) {
   };
   contextMenu.open(e, [
     {
-      label: "Cortar", icon: Scissors,
+      label: "Cortar",
+      icon: Scissors,
       shortcut: "Ctrl+X",
       disabled: !selected || field.readOnly,
       action: async () => (await navigator.clipboard.writeText(selected), replace("")),
     },
     { label: "Copiar", icon: Copy, shortcut: "Ctrl+C", disabled: !selected, action: () => navigator.clipboard.writeText(selected) },
     {
-      label: "Pegar", icon: Clipboard,
+      label: "Pegar",
+      icon: Clipboard,
       shortcut: "Ctrl+V",
       disabled: field.readOnly,
       action: async () => {
@@ -415,6 +527,7 @@ function onContextMenu(e: MouseEvent) {
 }
 
 // ---------- Ciclo de vida ----------
+let unlistenCapture: (() => void) | undefined;
 let unlistenClose: (() => void) | undefined;
 onMounted(async () => {
   window.addEventListener("keydown", onKey);
@@ -424,9 +537,19 @@ onMounted(async () => {
     .reload()
     .catch((e) => toast.warning(`No se pudo aplicar el tema: ${message(e)}`));
   await reloadAll();
+  window.addEventListener("strand-media", onMedia);
+  if ("__TAURI_INTERNALS__" in window) {
+    unlistenCapture = await listen("capture-saved", () => void store.loadAll().catch((e) => toast.error(message(e))));
+    if (library.shortcut) void api.captureShortcut(library.shortcut).catch(() => toast.info("Atajo global no disponible. Usa Ctrl+Mayús+N en Strand."));
+  }
   // Al cerrar la ventana: guardar lo pendiente y, si no se puede, preguntar.
   const win = getCurrentWindow();
   unlistenClose = await win.onCloseRequested(async (event) => {
+    if (dialog.value === "lock" || dialog.value === "media") {
+      event.preventDefault();
+      toast.info("Cierra primero el diálogo para terminar de guardar.");
+      return;
+    }
     if (!hasUnsavedChanges.value) return;
     event.preventDefault();
     if (
@@ -445,6 +568,9 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onKey);
   document.removeEventListener("contextmenu", onContextMenu);
   unlistenClose?.();
+  unlistenCapture?.();
+  clearTimeout(timer);
+  window.removeEventListener("strand-media", onMedia);
 });
 
 const prepareHistory = async () => (activeFileId.value ? persist(activeFileId.value) : true);
@@ -464,6 +590,10 @@ const noteCount = computed(() => store.summaries.length);
       >
         <PanelLeft :size="16" aria-hidden="true" />
       </button>
+      <button class="icon-btn" :aria-pressed="library.panel" aria-label="Biblioteca" title="Biblioteca (Ctrl+Mayús+L)" @click="toggleLibrary">
+        <Library :size="17" />
+      </button>
+      <button class="icon-btn" aria-label="Captura rápida" title="Nota rápida (Ctrl+Mayús+N)" @click="quick"><NotebookPen :size="17" /></button>
       <span class="app-brand">
         <svg class="app-logo" viewBox="0 0 512 512" width="20" height="20" aria-hidden="true">
           <rect width="512" height="512" rx="114" fill="#1C1B1A" />
@@ -479,7 +609,9 @@ const noteCount = computed(() => store.summaries.length);
         <button type="button" aria-label="Copiloto IA" class="header-btn ai-header-btn" title="Abrir copiloto de estudio" @click="showAiCopilot = true">
           <Sparkles :size="16" aria-hidden="true" /><span>Copiloto IA</span>
         </button>
-        <button type="button" aria-label="Ir a…" class="header-btn" title="Abrir nota o acción (Ctrl+P)" @click="dialog = 'palette'"><Command :size="16" aria-hidden="true" /><span>Ir a…</span><kbd>Ctrl P</kbd></button>
+        <button type="button" aria-label="Ir a…" class="header-btn" title="Abrir nota o acción (Ctrl+P)" @click="dialog = 'palette'">
+          <Command :size="16" aria-hidden="true" /><span>Ir a…</span><kbd>Ctrl P</kbd>
+        </button>
         <button type="button" aria-label="Buscar" class="header-btn" title="Buscar en el contenido (Ctrl+K)" @click="dialog = 'search'">
           <Search :size="16" aria-hidden="true" /><span>Buscar</span><kbd>Ctrl K</kbd>
         </button>
@@ -494,9 +626,9 @@ const noteCount = computed(() => store.summaries.length);
       <button type="button" class="btn" @click="reloadAll">Reintentar</button>
     </div>
 
-    <div class="app-main">
+    <div class="app-main" :style="{ '--tree-width': library.tree + 'px' }">
       <Sidebar
-        v-show="showSidebar"
+        v-show="showSidebar && !wide"
         ref="sidebar"
         :files="store.files"
         :folders="store.folderItems"
@@ -514,8 +646,21 @@ const noteCount = computed(() => store.summaries.length);
         @move-note="moveNote"
         @trash-note="trashNote"
       />
-      <main class="app-content">
+      <PanelDivider v-if="showSidebar && !wide" v-model="library.tree" :min="220" :max="390" label="Ancho del explorador" />
+      <LibraryPanel
+        v-if="library.panel"
+        :cards="cards"
+        :wide="wide"
+        :active="activeFileId"
+        @open="openFile"
+        @expand="wide = !wide"
+        @close="toggleLibrary"
+        @create="dialog = 'templates'"
+      />
+      <PanelDivider v-if="library.panel && !wide" v-model="library.width" :min="240" :max="480" label="Ancho de biblioteca" />
+      <main v-show="!wide" class="app-content">
         <MarkdownEditor
+          :cards="cards"
           :files="store.files"
           :folders="store.folderItems"
           :active-file-id="activeFileId"
@@ -524,6 +669,7 @@ const noteCount = computed(() => store.summaries.length);
           :save-states="saveStates"
           :save-errors="saveErrors"
           :prepare-history="prepareHistory"
+          @unlock="noteDialog('lock')"
           @select-tab="selectTab"
           @close-tab="closeTab"
           @update-content="updateContent"
@@ -553,9 +699,27 @@ const noteCount = computed(() => store.summaries.length);
     <TrashDialog v-if="dialog === 'trash'" @close="dialog = ''" @changed="reloadAll" />
     <TagsDialog v-if="dialog === 'tags'" @close="dialog = ''" @select-file="openFile" />
     <PreferencesDialog v-if="dialog === 'preferences'" @close="dialog = ''" />
+    <TemplateDialog v-if="dialog === 'templates'" @close="dialog = ''" @create="newFromDialog" />
+    <ProtectedNote v-if="dialog === 'lock' && current" :key="current.id" :note="current" @close="dialog = ''" @saved="stored" />
+    <GitHistory v-if="dialog === 'git' && current" :note="current" @close="dialog = ''" @copy="(text) => newFromDialog(current!.title + ' · copia', text)" />
+    <MediaLibrary
+      v-if="dialog === 'media'"
+      :can-insert="!!current && !locked"
+      :cards="cards"
+      :initial="mediaName"
+      @insert="insertMedia"
+      @create="newFromDialog"
+      @close="dialog = ''"
+      @open="
+        (id) => {
+          dialog = '';
+          openFile(id);
+        }
+      "
+    />
     <AiCopilot
       v-if="showAiCopilot"
-      :note="activeFileId ? store.notes[activeFileId] : undefined"
+      :note="locked ? undefined : current"
       :note-count="noteCount"
       @close="showAiCopilot = false"
       @create-note="createAiNote"
@@ -566,7 +730,9 @@ const noteCount = computed(() => store.summaries.length);
       v-if="dialog === 'vault' || dialog === 'import' || dialog === 'storage'"
       :mode="dialog"
       @markdown="(files) => importMarkdownFiles(null, files)"
-      @close="dialog = ''" @changed="reloadAll" />
+      @close="dialog = ''"
+      @changed="reloadAll"
+    />
     <AppearanceDialog v-if="dialog === 'appearance'" @close="dialog = ''" />
 
     <Modal v-if="confirmRequest" :title="confirmRequest.title" size="sm" @close="answer(false)">
@@ -658,6 +824,7 @@ const noteCount = computed(() => store.summaries.length);
   border-bottom: 1px solid var(--danger);
 }
 .app-main {
+  overflow: hidden;
   flex: 1;
   display: flex;
   min-height: 0;
@@ -716,8 +883,12 @@ const noteCount = computed(() => store.summaries.length);
   padding: 0 2px;
 }
 @media (max-width: 540px) {
-  .header-btn span { display: none; }
-  .header-btn { padding: 0 7px; }
+  .header-btn span {
+    display: none;
+  }
+  .header-btn {
+    padding: 0 7px;
+  }
 }
 @media (max-width: 759px) {
   .app-count,

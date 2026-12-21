@@ -130,6 +130,9 @@ pub fn update(conn: &Connection, id: &str, input: &UpdateNote) -> AppResult<Note
         None => existing.title.clone(),
     };
     let body = input.body.clone().unwrap_or_else(|| existing.body.clone());
+    if existing.body.starts_with("STRAND-AGE-1\n") && body != existing.body {
+        return Err(AppError::validation("Abre la nota protegida para editar su contenido"));
+    }
     if title == existing.title && body == existing.body {
         return Ok(existing);
     }

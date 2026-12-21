@@ -25,8 +25,8 @@ export function useZoomPan(viewportRef: Ref<HTMLElement | undefined>, options: Z
     // Conserva parte del lienzo visible incluso en diagramas muy estrechos.
     const content = options.contentSize?.();
     function limit(offset: number, size: number, extent = size) {
-      const half = extent * state.scale / 2;
-      const center = size * state.scale / 2;
+      const half = (extent * state.scale) / 2;
+      const center = (size * state.scale) / 2;
       const inset = Math.min(48, size / 4, half);
       return Math.max(inset - center - half, Math.min(size - inset - center + half, offset));
     }

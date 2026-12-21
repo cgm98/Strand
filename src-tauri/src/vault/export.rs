@@ -160,12 +160,12 @@ fn write_zip(
 
         let up = "../".repeat(segments.len());
         let mut source = n.body;
-        if let Some((range, name)) = crate::attachments::cover_ref(&source) {
-            if source[range.clone()].starts_with("attachments/") {
-                used_attachments.insert(name.to_owned());
-                let path = format!("{up}{ATTACHMENTS_DIR}/{name}");
-                source.replace_range(range, &path);
-            }
+        if let Some((range, name)) = crate::attachments::cover_ref(&source)
+            && source[range.clone()].starts_with("attachments/")
+        {
+            used_attachments.insert(name.to_owned());
+            let path = format!("{up}{ATTACHMENTS_DIR}/{name}");
+            source.replace_range(range, &path);
         }
         let body = BODY_REF.replace_all(&source, |c: &Captures| {
             used_attachments.insert(c[1].to_string());
