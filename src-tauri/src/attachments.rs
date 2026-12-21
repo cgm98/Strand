@@ -22,7 +22,10 @@ static SAFE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A
 
 /// Referencia a un adjunto en el cuerpo de una nota: `](attachments/<nombre>)`.
 /// La comparte `vault::export` para no mantener el mismo patrón dos veces.
-pub static BODY_REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\]\(attachments/([A-Za-z0-9][A-Za-z0-9._-]*)\)").unwrap());
+// El segundo grupo conserva el título opcional que añade el editor.
+pub static BODY_REF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"\]\(attachments/([A-Za-z0-9][A-Za-z0-9._-]*)((?:\s+"[^"\n]*")?\))"#).unwrap()
+});
 
 fn collect_refs(body: &str, out: &mut HashSet<String>) {
     for c in BODY_REF.captures_iter(body) {
@@ -216,7 +219,7 @@ mod tests {
 
         let live = crate::repo::notes::create(
             &conn,
-            &CreateNote { title: "Viva".into(), body: "![a](attachments/live.png)".into(), folder_id: None },
+            &CreateNote { title: "Viva".into(), body: r#"![a](attachments/live.png "Título")"#.into(), folder_id: None },
         )
         .unwrap();
         let trashed = crate::repo::notes::create(

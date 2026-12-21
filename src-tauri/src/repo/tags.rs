@@ -7,7 +7,7 @@ use crate::util::{new_id, now};
 /// Las etiquetas se guardan normalizadas: sin espacios extremos, sin `#`
 /// inicial y en minúsculas.
 pub fn normalize(name: &str) -> AppResult<String> {
-    let n = name.trim().trim_start_matches('#').trim().to_lowercase();
+    let n = name.trim().trim_start_matches(|c: char| c == '#' || c.is_whitespace()).to_lowercase();
     if n.is_empty() {
         return Err(AppError::validation("La etiqueta no puede estar vacía"));
     }
@@ -94,8 +94,15 @@ pub fn attach(conn: &Connection, note_id: &str, tag_id: &str) -> AppResult<()> {
 
 /// Reemplaza las etiquetas de una nota por `names`, creando las que falten.
 pub fn set_for_note(conn: &Connection, note_id: &str, names: &[String]) -> AppResult<Vec<Tag>> {
-    crate::repo::notes::get(conn, note_id)?;
     let tx = conn.unchecked_transaction()?;
+    let live: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL)",
+        [note_id],
+        |row| row.get(0),
+    )?;
+    if !live {
+        return Err(AppError::not_found("Nota no encontrada"));
+    }
     tx.execute("DELETE FROM note_tags WHERE note_id = ?1", [note_id])?;
     for name in names {
         let tag_id = find_or_create(&tx, name)?;
@@ -120,5 +127,27 @@ mod tests {
         assert_eq!(names, ["rust", "tauri"]);
         assert_eq!(list(&conn).unwrap().iter().find(|t| t.name == "rust").unwrap().note_count, 1);
         assert_eq!(create(&conn, "RUST", None).unwrap_err().code(), "CONFLICT");
+    }
+
+    #[test]
+    fn repeated_tag_prefixes_normalize_once() {
+        let normalized = normalize(" # #  ##Rust ").unwrap();
+        assert_eq!(normalized, "rust");
+        assert_eq!(normalize(&normalized).unwrap(), normalized);
+        assert!(normalize("# # ").is_err());
+    }
+
+    #[test]
+    fn trash_preserves_labels_until_restore() {
+        let conn = open_in_memory().unwrap();
+        let n = crate::repo::notes::create(&conn, &CreateNote {
+            title: "Etiquetas".into(), body: String::new(), folder_id: None,
+        }).unwrap();
+        set_for_note(&conn, &n.id, &["original".into()]).unwrap();
+        crate::repo::trash::trash_note(&conn, &n.id).unwrap();
+        assert_eq!(set_for_note(&conn, &n.id, &["otra".into()]).unwrap_err().code(), "NOT_FOUND");
+        assert_eq!(list(&conn).unwrap().len(), 1);
+        crate::repo::trash::restore_note(&conn, &n.id).unwrap();
+        assert_eq!(for_note(&conn, &n.id).unwrap()[0].name, "original");
     }
 }

@@ -15,7 +15,9 @@ use rusqlite::Connection;
 
 use crate::error::AppResult;
 use crate::repo::folders;
-use crate::util::{now, percent_decode, title_key};
+use crate::util::{now, percent_decode};
+
+const MAX_NOTE_BYTES: u64 = 10 * 1024 * 1024;
 
 /// Nombre válido como archivo/carpeta en Linux y Windows.
 pub fn sanitize_segment(name: &str, fallback: &str) -> String {
@@ -115,7 +117,13 @@ pub fn parse_frontmatter(raw: &str) -> (Frontmatter, String) {
             fm.fields.insert(key, unquote(v));
         }
     }
-    (fm, body.trim_start_matches(['\r', '\n']).to_string())
+    // Strand añade una única línea de separación antes del cuerpo.
+    let body = if fm.get("strand_format") == Some("1") {
+        body.strip_prefix("\r\n").or_else(|| body.strip_prefix('\n')).unwrap_or(body)
+    } else {
+        body.trim_start_matches(['\r', '\n'])
+    };
+    (fm, body.to_string())
 }
 
 static MD_IMAGE: LazyLock<Regex> =
@@ -175,11 +183,12 @@ impl FolderPaths {
     }
 }
 
-/// `true` si ya hay una nota (viva o en papelera) con ese título en esa carpeta.
-pub fn note_exists(conn: &Connection, folder_id: Option<&str>, title: &str) -> AppResult<bool> {
+/// Sin id estable, solo omitimos una copia con contenido y ubicación idénticos.
+fn note_exists(conn: &Connection, folder_id: Option<&str>, title: &str, body: &str, deleted: bool) -> AppResult<bool> {
     Ok(conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM notes WHERE title_key = ?1 AND ifnull(folder_id, '') = ifnull(?2, ''))",
-        rusqlite::params![title_key(title), folder_id],
+        "SELECT EXISTS(SELECT 1 FROM notes WHERE title = ?1 AND folder_id IS ?2
+         AND (deleted_at IS NOT NULL) = ?3 AND body = ?4)",
+        rusqlite::params![title, folder_id, deleted, body],
         |r| r.get(0),
     )?)
 }

@@ -49,7 +49,7 @@ jobs:
       - name: Dependencias de sistema de Tauri
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf valgrind
 
       - name: Rust estable + clippy
         uses: dtolnay/rust-toolchain@stable
@@ -63,11 +63,36 @@ jobs:
 
       - name: cargo clippy (sin avisos)
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: cargo test
         working-directory: src-tauri
-        run: cargo test
+        run: cargo test --locked
+
+      - name: Comprobar memoria con Valgrind
+        working-directory: src-tauri
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: >-
+            valgrind --tool=memcheck --error-exitcode=97 --leak-check=full
+            --show-leak-kinds=definite --errors-for-leak-kinds=definite
+        run: cargo test --locked --lib --bin strand-mcp -- --test-threads=1
+
+  address-sanitizer:
+    name: AddressSanitizer (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Probar la biblioteca y el servidor MCP
+        working-directory: src-tauri
+        env:
+          RUSTFLAGS: -Zsanitizer=address
+          CARGO_PROFILE_TEST_DEBUG: "1"
+        run: cargo test --locked --target x86_64-unknown-linux-gnu --lib --bin strand-mcp
 
   frontend:
     name: Frontend (Vue + TypeScript)

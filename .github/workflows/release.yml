@@ -56,3 +56,7 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Verificar protecciones del ejecutable Linux
+        if: matrix.platform == 'ubuntu-latest'
+        run: bash scripts/check-linux-hardening.sh src-tauri/target/release/strand

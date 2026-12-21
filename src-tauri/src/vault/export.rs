@@ -56,28 +56,13 @@ fn json(s: &str) -> String {
 /// por nota con frontmatter (id, título, fechas, etiquetas) y las imágenes en
 /// `_attachments/`. Se escribe en un temporal y se renombra al final.
 pub fn export_zip(conn: &Connection, attachments_dir: &Path, dest: &Path, include_trash: bool) -> AppResult<ExportReport> {
+    // La app y el servidor MCP pueden escribir desde conexiones distintas.
+    let snapshot = conn.unchecked_transaction()?;
+    let conn = &snapshot;
     let folders: HashMap<String, FolderRow> = {
         let mut stmt = conn.prepare("SELECT id, parent_id, name, deleted_at IS NOT NULL FROM folders")?;
         stmt.query_map([], |r| {
             Ok((r.get::<_, String>(0)?, FolderRow { parent_id: r.get(1)?, name: r.get(2)?, deleted: r.get(3)? }))
-        })?
-        .collect::<Result<_, _>>()?
-    };
-    let notes: Vec<NoteRow> = {
-        let mut stmt = conn.prepare(
-            "SELECT id, folder_id, title, body, created_at, updated_at, deleted_at FROM notes
-             WHERE ?1 OR deleted_at IS NULL ORDER BY title COLLATE NOCASE",
-        )?;
-        stmt.query_map([include_trash], |r| {
-            Ok(NoteRow {
-                id: r.get(0)?,
-                folder_id: r.get(1)?,
-                title: r.get(2)?,
-                body: r.get(3)?,
-                created_at: r.get(4)?,
-                updated_at: r.get(5)?,
-                deleted_at: r.get(6)?,
-            })
         })?
         .collect::<Result<_, _>>()?
     };
@@ -97,7 +82,7 @@ pub fn export_zip(conn: &Connection, attachments_dir: &Path, dest: &Path, includ
         return Err(AppError::validation("La carpeta de destino no existe"));
     }
     let tmp = parent.join(format!(".notas-export-{}.tmp", new_id()));
-    let result = write_zip(&tmp, attachments_dir, &folders, &notes, &tags);
+    let result = write_zip(&tmp, attachments_dir, &folders, conn, include_trash, &tags);
     match result {
         Ok(mut report) => {
             fs::rename(&tmp, dest).inspect_err(|_| {
@@ -117,7 +102,8 @@ fn write_zip(
     tmp: &Path,
     attachments_dir: &Path,
     folders: &HashMap<String, FolderRow>,
-    notes: &[NoteRow],
+    conn: &Connection,
+    include_trash: bool,
     tags: &HashMap<String, Vec<String>>,
 ) -> AppResult<ExportReport> {
     let file = fs::File::create(tmp)?;
@@ -140,7 +126,23 @@ fn write_zip(
 
     let mut used_paths: HashSet<String> = HashSet::new();
     let mut used_attachments: HashSet<String> = HashSet::new();
-    for n in notes {
+    // Leer una fila cada vez. Ordenar por la clave primaria evita que
+    // SQLite tenga que materializar todos los cuerpos para ordenarlos.
+    let mut stmt = conn.prepare(
+        "SELECT id, folder_id, title, body, created_at, updated_at, deleted_at FROM notes
+         WHERE ?1 OR deleted_at IS NULL ORDER BY seq",
+    )?;
+    let mut rows = stmt.query([include_trash])?;
+    while let Some(r) = rows.next()? {
+        let n = NoteRow {
+            id: r.get(0)?,
+            folder_id: r.get(1)?,
+            title: r.get(2)?,
+            body: r.get(3)?,
+            created_at: r.get(4)?,
+            updated_at: r.get(5)?,
+            deleted_at: r.get(6)?,
+        };
         let mut segments = folder_path(folders, n.folder_id.as_deref());
         if n.deleted_at.is_some() {
             segments.insert(0, TRASH_DIR.to_string());
@@ -159,38 +161,47 @@ fn write_zip(
         let up = "../".repeat(segments.len());
         let body = BODY_REF.replace_all(&n.body, |c: &Captures| {
             used_attachments.insert(c[1].to_string());
-            format!("]({up}{ATTACHMENTS_DIR}/{})", &c[1])
+            format!("]({up}{ATTACHMENTS_DIR}/{}{}", &c[1], &c[2])
         });
-        let note_tags = tags.get(&n.id).cloned().unwrap_or_default();
+        let note_tags = tags.get(&n.id).map(Vec::as_slice).unwrap_or_default();
         let mut front = format!(
-            "---\nid: {}\ntitle: {}\ncreated: {}\nupdated: {}\ntags: {}\n",
+            "---\nstrand_format: 1\nid: {}\ntitle: {}\ncreated: {}\nupdated: {}\ntags: {}\n",
             json(&n.id),
             json(&n.title),
             json(&n.created_at),
             json(&n.updated_at),
-            serde_json::to_string(&note_tags).expect("tags serializable"),
+            serde_json::to_string(note_tags).expect("tags serializable"),
         );
         if let Some(d) = &n.deleted_at {
             front.push_str(&format!("deleted: {}\n", json(d)));
         }
         front.push_str("---\n\n");
 
+        if (front.len() + body.len()) as u64 > super::MAX_NOTE_BYTES {
+            return Err(AppError::validation(format!(
+                "La nota «{}» supera el límite de 10 MiB del formato ZIP", n.title
+            )));
+        }
         zip.start_file(rel, opts)?;
         zip.write_all(front.as_bytes())?;
         zip.write_all(body.as_bytes())?;
-        if !body.ends_with('\n') {
-            zip.write_all(b"\n")?;
-        }
         report.notes += 1;
     }
 
     let mut names: Vec<_> = used_attachments.into_iter().collect();
     names.sort();
     for name in names {
-        let Ok(path) = crate::attachments::path_for(attachments_dir, &name) else { continue };
-        let Ok(bytes) = fs::read(path) else { continue };
+        let path = crate::attachments::path_for(attachments_dir, &name)?;
+        let mut image = fs::File::open(path).map_err(|e| {
+            AppError::validation(format!("No se pudo abrir el adjunto «{name}». {e}"))
+        })?;
+        if image.metadata()?.len() > crate::attachments::MAX_BYTES as u64 {
+            return Err(AppError::validation(format!("El adjunto «{name}» supera los 20 MiB")));
+        }
         zip.start_file(format!("{ATTACHMENTS_DIR}/{name}"), SimpleFileOptions::default().compression_method(CompressionMethod::Stored))?;
-        zip.write_all(&bytes)?;
+        std::io::copy(&mut image, &mut zip).map_err(|e| {
+            AppError::validation(format!("No se pudo copiar el adjunto «{name}». {e}"))
+        })?;
         report.attachments += 1;
     }
 

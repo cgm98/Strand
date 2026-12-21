@@ -51,6 +51,7 @@ toml_edit = "0.25.21"
 # archivo en disco de corrupción ante un corte a medio escribir, con
 # cualquiera de las dos opciones.
 [profile.release]
+overflow-checks = true
 codegen-units = 1
 lto = true
 opt-level = 3
@@ -58,3 +59,6 @@ strip = true
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "forbid"

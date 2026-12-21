@@ -120,34 +120,14 @@ pub fn import_legacy_db(
         HashMap::new()
     };
 
-    let concepts: Vec<Concept> = {
-        let sql = legacy.select(
-            "concepts",
-            &[
-                "id", "title", "explanation", "intuition", "code_snippet", "domain", "topic_id", "workspace_id",
-                "folder_id", "created_at", "updated_at", "deleted_at",
-            ],
-        )?;
-        let mut stmt = legacy_conn.prepare(&sql)?;
-        stmt.query_map([], |r| {
-            Ok(Concept {
-                id: r.get(0)?,
-                title: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                explanation: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                intuition: r.get(3)?,
-                code_snippet: r.get(4)?,
-                domain: r.get(5)?,
-                topic_id: r.get(6)?,
-                workspace_id: r.get(7)?,
-                folder_id: r.get(8)?,
-                created_at: r.get(9)?,
-                updated_at: r.get(10)?,
-                deleted_at: r.get(11)?,
-            })
-        })?
-        .collect::<Result<_, _>>()?
+    // Las relaciones solo necesitan el título. Leer los cuerpos uno a uno.
+    let titles: HashMap<String, String> = if legacy.has_table("relations")? {
+        let mut stmt = legacy_conn.prepare(&legacy.select("concepts", &["id", "title"])?)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?
+            .collect::<Result<_, _>>()?
+    } else {
+        HashMap::new()
     };
-    let titles: HashMap<&str, &str> = concepts.iter().map(|c| (c.id.as_str(), c.title.as_str())).collect();
 
     let mut relations: HashMap<String, Vec<(String, String)>> = HashMap::new();
     if legacy.has_table("relations")? {
@@ -177,7 +157,32 @@ pub fn import_legacy_db(
     let tx = conn.unchecked_transaction()?;
     let mut paths = FolderPaths::new();
 
-    for c in &concepts {
+    let sql = legacy.select(
+        "concepts",
+        &[
+            "id", "title", "explanation", "intuition", "code_snippet", "domain", "topic_id", "workspace_id",
+            "folder_id", "created_at", "updated_at", "deleted_at",
+        ],
+    )?;
+    let mut concept_stmt = legacy_conn.prepare(&sql)?;
+    let concepts = concept_stmt.query_map([], |r| {
+        Ok(Concept {
+            id: r.get(0)?,
+            title: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            explanation: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            intuition: r.get(3)?,
+            code_snippet: r.get(4)?,
+            domain: r.get(5)?,
+            topic_id: r.get(6)?,
+            workspace_id: r.get(7)?,
+            folder_id: r.get(8)?,
+            created_at: r.get(9)?,
+            updated_at: r.get(10)?,
+            deleted_at: r.get(11)?,
+        })
+    })?;
+    for concept in concepts {
+        let c = &concept?;
         if note_id_exists(&tx, &c.id)? {
             report.notes_skipped += 1;
             continue;
@@ -237,9 +242,9 @@ pub fn import_legacy_db(
             let versions = stmt
                 .query_map([&c.id], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            for (id, vtitle, vbody, vdate) in versions {
+                })?;
+            for version in versions {
+                let (id, vtitle, vbody, vdate) = version?;
                 report.versions_imported += tx.execute(
                     "INSERT OR IGNORE INTO note_versions (id, note_id, title, body, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![

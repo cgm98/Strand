@@ -104,13 +104,29 @@ This only works for a from-source build today (it looks for `strand-mcp` next to
 
 By default it opens `$XDG_DATA_HOME/io.github.cgm98.strand/notas.db` (or `~/.local/share/io.github.cgm98.strand/notas.db`), the same path the desktop app uses. Set `STRAND_DB_PATH` to point it at a different file (useful for testing against a copy of your notes first).
 
+### ZIP backups
+
+Use **Más → Copia de seguridad** to export the saved notes and their referenced images. Select the trash option to include deleted notes. The ZIP contains Markdown and metadata. Version history and application preferences stay in the local database.
+
+If a referenced attachment cannot be copied, Strand leaves the previous backup in place. The ZIP format accepts up to 10 MiB per Markdown file including metadata and 20 MiB per image.
+
+Use **Más → Importar notas → Archivo ZIP** to merge a copy into the current library. Existing note IDs are skipped, so importing an older ZIP will not overwrite current edits. Different IDs can share the same title. For Markdown entries without IDs, Strand compares the folder, title, content and trash status.
+
 ### Backend tests and lint (Rust)
 
 ```bash
 cd src-tauri
-cargo test
-cargo clippy --all-targets
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
+
+Linux CI also runs the Rust library and MCP tests under Valgrind and AddressSanitizer. To measure the memory used by a 32 MiB ZIP round trip on Linux, run the following in `src-tauri`. The test creates temporary databases and reports the process peak and resident memory.
+
+```bash
+cargo test --locked --lib memory_roundtrip_32_mib -- --ignored --nocapture
+```
+
+To check both Linux release binaries from `src-tauri`, run `cargo build --locked --release --bins` and then `bash ../scripts/check-linux-hardening.sh target/release/strand target/release/strand-mcp`.
 
 ### Frontend tests and lint
 

@@ -151,13 +151,19 @@ pub fn update(conn: &Connection, id: &str, input: &UpdateNote) -> AppResult<Note
 }
 
 pub fn move_to(conn: &Connection, id: &str, folder_id: Option<&str>) -> AppResult<Note> {
-    get_live(conn, id)?;
-    folders::ensure_live(conn, folder_id)?;
-    conn.execute(
+    let tx = conn.unchecked_transaction()?;
+    let current = get_live(&tx, id)?;
+    if current.folder_id.as_deref() == folder_id {
+        return Ok(current);
+    }
+    folders::ensure_live(&tx, folder_id)?;
+    tx.execute(
         "UPDATE notes SET folder_id = ?2, version = version + 1, updated_at = ?3 WHERE id = ?1",
         params![id, folder_id, now()],
     )?;
-    get(conn, id)
+    let moved = get(&tx, id)?;
+    tx.commit()?;
+    Ok(moved)
 }
 
 // ---------- Historial de versiones ----------
@@ -357,5 +363,18 @@ mod tests {
         assert_eq!(create(&conn, &bad).unwrap_err().code(), "VALIDATION");
         let empty = CreateNote { title: "  ".into(), body: String::new(), folder_id: None };
         assert_eq!(create(&conn, &empty).unwrap_err().code(), "VALIDATION");
+    }
+
+    #[test]
+    fn moving_only_changes_the_version_when_the_folder_changes() {
+        let conn = open_in_memory().unwrap();
+        let n = new(&conn, "Nota", "texto");
+        let root = move_to(&conn, &n.id, None).unwrap();
+        assert_eq!((root.version, root.updated_at), (n.version, n.updated_at));
+        let folder = folders::create(&conn, "Trabajo", None).unwrap();
+        let moved = move_to(&conn, &n.id, Some(&folder.id)).unwrap();
+        assert_eq!(moved.version, n.version + 1);
+        let again = move_to(&conn, &n.id, Some(&folder.id)).unwrap();
+        assert_eq!((again.version, again.updated_at), (moved.version, moved.updated_at));
     }
 }

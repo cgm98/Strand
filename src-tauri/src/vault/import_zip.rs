@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 use rusqlite::Connection;
 use zip::ZipArchive;
 
@@ -12,22 +12,27 @@ use crate::attachments;
 use crate::error::{AppError, AppResult};
 use crate::models::{ImportReport, Note};
 use crate::repo::{notes, tags};
-use crate::util::{new_id, now, validate_title};
+use crate::util::{new_id, validate_title};
 use crate::vault::{
-    basename, dedupe_tags, normalize_ts, note_exists, note_id_exists, parse_frontmatter, rewrite_image_refs, FolderPaths,
+    MAX_NOTE_BYTES, basename, dedupe_tags, normalize_ts, note_exists, note_id_exists, parse_frontmatter, rewrite_image_refs, FolderPaths,
 };
 
-const MAX_NOTE_BYTES: u64 = 10 * 1024 * 1024;
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg"];
 
 /// Sección de relaciones del export de cogni-vault cuando no tenía ninguna.
 static EMPTY_CONNECTIONS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\n*## Conexiones\s*\n+No hay conexiones directas\.\s*$").unwrap());
 
+// Inversa de BODY_REF. No interpretar otras partes de una nota de Strand
+// como enlaces de Obsidian ni eliminar sus títulos o espacios finales.
+static ARCHIVE_REF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"\]\((?:\.\./)*_attachments/([A-Za-z0-9][A-Za-z0-9._-]*)((?:\s+"[^"\n]*")?\))"#).unwrap()
+});
+
 struct MdEntry {
     dirs: Vec<String>,
     stem: String,
-    content: String,
+    index: usize,
 }
 
 fn split_path(name: &str) -> Vec<String> {
@@ -40,12 +45,15 @@ fn hidden(parts: &[String]) -> bool {
 
 /// Importa un zip de Markdown (export de esta app, de cogni-vault u
 /// Obsidian). La estructura de carpetas del zip se recrea tal cual. Las notas
-/// que ya existen (mismo id, o mismo título en la misma carpeta) se omiten,
+/// que ya existen (mismo id o copia idéntica sin id) se omiten,
 /// así que importar dos veces el mismo zip no duplica nada.
 pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppResult<ImportReport> {
     let mut archive = ZipArchive::new(fs::File::open(src)?)?;
     let mut report = ImportReport::default();
     let mut images: HashMap<String, String> = HashMap::new();
+    let mut missing = HashSet::new();
+    // Primero resolver imágenes y guardar solo índices y rutas. El orden
+    // del ZIP no garantiza que la imagen llegue antes que su nota.
     let mut md: Vec<MdEntry> = Vec::new();
     let mut dirs: Vec<Vec<String>> = Vec::new();
 
@@ -57,7 +65,7 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
             continue;
         }
         if entry.is_dir() {
-            if parts[0] != super::export::ATTACHMENTS_DIR && parts[0] != super::export::TRASH_DIR {
+            if parts[0] != super::export::ATTACHMENTS_DIR {
                 dirs.push(parts);
             }
             continue;
@@ -66,24 +74,28 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
         let ext = file_name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
         if ext == "md" {
             if entry.size() > MAX_NOTE_BYTES {
-                continue;
+                return Err(AppError::validation(format!("«{file_name}» supera el límite de 10 MiB")));
             }
-            let mut buf = Vec::new();
-            entry.by_ref().take(MAX_NOTE_BYTES + 1).read_to_end(&mut buf)?;
             let stem = file_name[..file_name.len() - 3].to_string();
             md.push(MdEntry {
                 dirs: parts[..parts.len() - 1].to_vec(),
                 stem,
-                content: String::from_utf8_lossy(&buf).into_owned(),
+                index: i,
             });
-        } else if IMAGE_EXTS.contains(&ext.as_str()) && entry.size() <= attachments::MAX_BYTES as u64 {
+        } else if IMAGE_EXTS.contains(&ext.as_str()) {
+            if entry.size() > attachments::MAX_BYTES as u64 {
+                missing.insert(file_name);
+                continue;
+            }
             let mut buf = Vec::new();
             entry.by_ref().take(attachments::MAX_BYTES as u64 + 1).read_to_end(&mut buf)?;
-            if let Ok((stored, created)) = attachments::save_named(attachments_dir, &file_name, &buf) {
-                if created {
-                    report.attachments_imported += 1;
+            match attachments::save_named(attachments_dir, &file_name, &buf) {
+                Ok((stored, created)) => {
+                    report.attachments_imported += usize::from(created);
+                    images.insert(file_name, stored);
                 }
-                images.insert(file_name, stored);
+                Err(AppError::Validation(_)) => { missing.insert(file_name); }
+                Err(e) => return Err(e),
             }
         }
     }
@@ -99,19 +111,30 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
     }
 
     for entry in md {
-        let (fm, body) = parse_frontmatter(&entry.content);
+        let file = archive.by_index(entry.index)?;
+        let mut content = String::new();
+        file.take(MAX_NOTE_BYTES + 1).read_to_string(&mut content)?;
+        if content.len() as u64 > MAX_NOTE_BYTES {
+            return Err(AppError::validation(format!("«{}» supera el límite de 10 MiB", entry.stem)));
+        }
+        let (fm, body) = parse_frontmatter(&content);
+        drop(content);
+        let given_id = fm.get("id").filter(|id| id.len() <= 100);
+        if let Some(id) = given_id
+            && note_id_exists(&tx, id)?
+        {
+            report.notes_skipped += 1;
+            continue;
+        }
+        let native = fm.get("strand_format") == Some("1");
         let mut dirs = entry.dirs;
-        let in_trash_dir = dirs
-            .first()
-            .is_some_and(|d| d == super::export::TRASH_DIR || d.eq_ignore_ascii_case("papelera"));
-        if in_trash_dir {
+        let deleted_at = fm.get("deleted").or(fm.get("deleted_at")).map(|d| normalize_ts(Some(d)));
+        // Un nombre de carpeta por sí solo nunca elimina una nota.
+        if deleted_at.is_some() && dirs.first().is_some_and(|d| {
+            d == super::export::TRASH_DIR || (!native && d.eq_ignore_ascii_case("papelera"))
+        }) {
             dirs.remove(0);
         }
-        let deleted_at = fm
-            .get("deleted")
-            .or(fm.get("deleted_at"))
-            .map(|d| normalize_ts(Some(d)))
-            .or_else(|| in_trash_dir.then(now));
 
         let folder_id = paths.ensure(&tx, &dirs)?;
         let raw_title = fm.get("original_title").or(fm.get("title")).unwrap_or(&entry.stem);
@@ -119,25 +142,40 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
             .or_else(|_| validate_title(&entry.stem))
             .unwrap_or_else(|_| "Sin título".to_string());
 
-        let given_id = fm.get("id").filter(|id| id.len() <= 100).map(str::to_string);
-        if given_id.as_deref().map(|id| note_id_exists(&tx, id)).transpose()?.unwrap_or(false)
-            || note_exists(&tx, folder_id.as_deref(), &title)?
-        {
+        let mut resolve = |name: &str| {
+            let stored = images.get(name);
+            if stored.is_none() {
+                missing.insert(name.to_string());
+            }
+            stored.cloned()
+        };
+        let body = if native {
+            ARCHIVE_REF.replace_all(&body, |c: &Captures| {
+                let name = resolve(&c[1]).unwrap_or_else(|| c[1].to_owned());
+                format!("]({}{name}{}", attachments::BODY_PREFIX, &c[2])
+            }).into_owned()
+        } else {
+            let rewritten = rewrite_image_refs(&body, |r| {
+                if r.starts_with("http://") || r.starts_with("https://") || r.starts_with("data:") {
+                    return None;
+                }
+                let name = basename(r);
+                let (_, ext) = name.rsplit_once('.')?;
+                if !IMAGE_EXTS.contains(&ext.to_ascii_lowercase().as_str()) {
+                    return None;
+                }
+                resolve(name)
+            });
+            EMPTY_CONNECTIONS.replace(&rewritten, "").trim_end().to_string()
+        };
+        if given_id.is_none() && note_exists(&tx, folder_id.as_deref(), &title, &body, deleted_at.is_some())? {
             report.notes_skipped += 1;
             continue;
         }
 
-        let body = rewrite_image_refs(&body, |r| {
-            if r.starts_with("http://") || r.starts_with("https://") || r.starts_with("data:") {
-                return None;
-            }
-            images.get(basename(r)).cloned()
-        });
-        let body = EMPTY_CONNECTIONS.replace(&body, "").trim_end().to_string();
-
         let created_at = normalize_ts(fm.get("created").or(fm.get("date")));
         let note = Note {
-            id: given_id.unwrap_or_else(new_id),
+            id: given_id.map(str::to_owned).unwrap_or_else(new_id),
             folder_id,
             title,
             body,
@@ -147,11 +185,14 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
             deleted_at: deleted_at.clone(),
         };
         notes::insert_raw(&tx, &note)?;
-        for tag in dedupe_tags(&fm.tags) {
-            if let Ok(tag_id) = tags::find_or_create(&tx, &tag) {
-                tags::attach(&tx, &note.id, &tag_id)?;
-                report.tags_attached += 1;
-            }
+        let note_tags = if native { fm.tags } else { dedupe_tags(&fm.tags) };
+        for tag in note_tags {
+            let tag_id = match tags::find_or_create(&tx, &tag) {
+                Err(AppError::Validation(_)) if !native => continue,
+                other => other?,
+            };
+            tags::attach(&tx, &note.id, &tag_id)?;
+            report.tags_attached += 1;
         }
         report.notes_created += 1;
         if deleted_at.is_some() {
@@ -159,6 +200,7 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
         }
     }
 
+    report.attachments_missing = missing.len();
     report.folders_created = paths.created;
     tx.commit()?;
     Ok(report)
@@ -187,7 +229,7 @@ mod tests {
         folders::create(&src, "Vacía", None).unwrap();
         let n = notes::create(&src, &CreateNote {
             title: "Ownership: \"borrow\"".into(),
-            body: format!("Ver [[Lifetimes]]\n\n![diagrama](attachments/{img})"),
+            body: format!("Ver [[Lifetimes]]\n\n![diagrama](attachments/{img} \"Título\")"),
             folder_id: Some(b.id.clone()),
         }).unwrap();
         tags::set_for_note(&src, &n.id, &["rust".into()]).unwrap();
@@ -249,5 +291,99 @@ mod tests {
         assert_eq!(n.created_at, "2025-03-01T00:00:00.000Z");
         let t: Vec<_> = tags::for_note(&conn, &n.id).unwrap().into_iter().map(|t| t.name).collect();
         assert_eq!(t, ["fisica"]);
+    }
+
+    #[test]
+    fn roundtrip_preserves_distinct_ids_live_trash_names_and_whitespace() {
+        let tmp = tempfile::tempdir().unwrap();
+        let att = tmp.path().join("att");
+        let zip = tmp.path().join("strand.zip");
+        let src = open_in_memory().unwrap();
+        let f = folders::create(&src, "Papelera", None).unwrap();
+        let mut originals = Vec::new();
+        for (i, title) in ["C", "C++", "A", "A", "Tarea"].iter().enumerate() {
+            let n = notes::create(&src, &CreateNote {
+                title: title.to_string(),
+                body: format!("\nTexto {i}  \n\n"),
+                folder_id: (i == 4).then(|| f.id.clone()),
+            }).unwrap();
+            tags::set_for_note(&src, &n.id, &["nota".into(), "papelera".into()]).unwrap();
+            originals.push(n);
+        }
+        crate::vault::export::export_zip(&src, &att, &zip, false).unwrap();
+        let dst = open_in_memory().unwrap();
+        let rep = import_zip(&dst, &att, &zip).unwrap();
+        assert_eq!((rep.notes_created, rep.notes_skipped, rep.notes_trashed), (5, 0, 0));
+        for n in originals {
+            let restored = notes::get(&dst, &n.id).unwrap();
+            assert_eq!(restored.title, n.title);
+            assert_eq!(restored.body, n.body);
+            assert_eq!(tags::for_note(&dst, &n.id).unwrap().len(), 2);
+            if n.folder_id.is_some() {
+                let parent = folders::get(&dst, restored.folder_id.as_deref().unwrap()).unwrap();
+                assert_eq!(parent.name, "Papelera");
+            }
+        }
+        let again = import_zip(&dst, &att, &zip).unwrap();
+        assert_eq!((again.notes_created, again.notes_skipped), (0, 5));
+    }
+
+    #[test]
+    fn missing_attachment_preserves_the_previous_backup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("backup.zip");
+        fs::write(&dest, b"anterior").unwrap();
+        let src = open_in_memory().unwrap();
+        notes::create(&src, &CreateNote {
+            title: "Foto".into(), body: "![x](attachments/foto.png)".into(), folder_id: None,
+        }).unwrap();
+        let err = crate::vault::export::export_zip(&src, tmp.path(), &dest, false).unwrap_err();
+        assert!(err.to_string().contains("foto.png"));
+        assert_eq!(fs::read(dest).unwrap(), b"anterior");
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn external_notes_without_ids_are_deduplicated_by_content() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("external.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        for (name, title, body) in [
+            ("a", "C", "uno"), ("b", "C++", "uno"), ("c", "C", "dos ![](missing.png)"),
+        ] {
+            zip.start_file(format!("Papelera/{name}.md"), SimpleFileOptions::default()).unwrap();
+            write!(zip, "---\ntitle: {title}\n---\n{body}").unwrap();
+        }
+        zip.finish().unwrap();
+        let conn = open_in_memory().unwrap();
+        let rep = import_zip(&conn, tmp.path(), &path).unwrap();
+        assert_eq!((rep.notes_created, rep.notes_trashed, rep.attachments_missing), (3, 0, 1));
+        assert_eq!(import_zip(&conn, tmp.path(), &path).unwrap().notes_skipped, 3);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "medición manual de memoria, ejecutar en un proceso independiente con --ignored --nocapture"]
+    fn memory_roundtrip_32_mib() {
+        fn memory() -> String {
+            fs::read_to_string("/proc/self/status").unwrap().lines()
+                .filter(|line| line.starts_with("VmHWM") || line.starts_with("VmRSS"))
+                .collect::<Vec<_>>().join(" ")
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let zip = tmp.path().join("test.zip");
+        let src = crate::db::open(&tmp.path().join("src.db")).unwrap();
+        for i in 0..32 {
+            notes::create(&src, &CreateNote {
+                title: format!("Nota {i}"), body: "Texto de prueba ".repeat(65536), folder_id: None,
+            }).unwrap();
+        }
+        println!("Antes de exportar {}", memory());
+        crate::vault::export::export_zip(&src, tmp.path(), &zip, false).unwrap();
+        println!("Tras exportar {}", memory());
+        drop(src);
+        let dst = crate::db::open(&tmp.path().join("dst.db")).unwrap();
+        assert_eq!(import_zip(&dst, tmp.path(), &zip).unwrap().notes_created, 32);
+        println!("Tras importar {}", memory());
     }
 }
