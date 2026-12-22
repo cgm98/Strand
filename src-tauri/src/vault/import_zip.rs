@@ -49,6 +49,9 @@ fn hidden(parts: &[String]) -> bool {
 /// así que importar dos veces el mismo zip no duplica nada.
 pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppResult<ImportReport> {
     let mut archive = ZipArchive::new(fs::File::open(src)?)?;
+    if archive.file_names().any(|name| name.is_ok_and(|n| n == super::backup::MANIFEST)) {
+        return Err(AppError::validation("Esta copia contiene varios espacios. Extrae el ZIP del espacio que quieras recuperar e impórtalo en el espacio de destino."));
+    }
     let mut report = ImportReport::default();
     let mut images: HashMap<String, String> = HashMap::new();
     let mut missing = HashSet::new();
@@ -336,6 +339,26 @@ mod tests {
         }
         let again = import_zip(&dst, &att, &zip).unwrap();
         assert_eq!((again.notes_created, again.notes_skipped), (0, 5));
+    }
+
+    #[test]
+    fn query_and_reference_preserve_origin_after_zip_restore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip = tmp.path().join("references.zip");
+        let src = open_in_memory().unwrap();
+        let body = "```strand-decision\nblockId: choice\nstatus: Pendiente\nquestion: q\nchoice: a\nreasons: b\nconsequences: c\n```";
+        let origin = notes::create(&src, &CreateNote {
+            title: "Origen".into(), body: body.into(), folder_id: None,
+        }).unwrap();
+        let linked = format!("```strand-referencia\nspace: main\nnote: {}\nblock: choice\n```\n\n```strand-consulta\nversion: 1\nsource: notes\nview: table\nfilter: {{}}\n```", origin.id);
+        let note = notes::create(&src, &CreateNote {
+            title: "Proyecto".into(), body: linked.clone(), folder_id: None,
+        }).unwrap();
+        crate::vault::export::export_zip(&src, &tmp.path().join("source"), &zip, false).unwrap();
+        let dst = open_in_memory().unwrap();
+        import_zip(&dst, &tmp.path().join("restored"), &zip).unwrap();
+        assert_eq!(notes::get(&dst, &origin.id).unwrap().body, body);
+        assert_eq!(notes::get(&dst, &note.id).unwrap().body, linked);
     }
 
     #[test]

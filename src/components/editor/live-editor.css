@@ -301,6 +301,18 @@
   padding: 5px 9px;
   cursor: pointer;
 }
+.live-editor .cm-tooltip-autocomplete li.ctx-item:has(.cm-completionDetail) {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  row-gap: 1px;
+}
+.live-editor .cm-tooltip-autocomplete .cm-completionDetail {
+  grid-column: 2;
+  margin: 0;
+  white-space: normal;
+  font: 12px/1.35 var(--font-sans);
+  color: var(--muted);
+}
 .live-editor .cm-tooltip-autocomplete .cm-completionLabel {
   overflow: hidden;
   text-overflow: ellipsis;

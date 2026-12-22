@@ -2,6 +2,7 @@
 //! (compatible con Obsidian y con el export de cogni-vault) y migrar
 //! directamente una base de datos de cogni-vault.
 
+pub mod backup;
 pub mod export;
 pub mod import_legacy;
 pub mod import_zip;

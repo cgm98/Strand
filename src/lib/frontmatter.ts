@@ -64,3 +64,35 @@ export function parseFrontmatter(markdown: string): ParsedFrontmatter {
   }
   return { data, body: markdown.slice(end + 4).trimStart() };
 }
+
+// La tabla solo cambia el escalar seleccionado. Mantiene los comentarios, el
+// estilo y los saltos de línea del resto del documento, incluso con CRLF.
+export function changeStatusField(source: string, status: string) {
+  if (!status.trim() || /[\r\n]/.test(status)) throw Error("Escribe un estado en una sola línea.");
+  const meta = frontmatter(source);
+  const value = JSON.stringify(status);
+  const nl = source.includes("\r\n") ? "\r\n" : "\n";
+  if (!meta) {
+    if (/^---[ \t]*\r?\n/.test(source)) throw Error("Revisa la cabecera en la nota de origen.");
+    return ["---", "estado: " + value, "---", source].join(nl);
+  }
+  const start = source.indexOf("\n") + 1;
+  const node = meta.doc.get("estado", true);
+  let result: string;
+  if (!meta.doc.has("estado")) {
+    result = source.slice(0, start) + "estado: " + value + nl + source.slice(start);
+  } else {
+    if (
+      !isScalar(node) ||
+      !node.range ||
+      !meta.fields.some((f) => f.name === "estado" && f.editable) ||
+      node.type === "BLOCK_LITERAL" ||
+      node.type === "BLOCK_FOLDED"
+    )
+      throw Error("Edita este estado en la nota de origen.");
+    if (String(node.value) === status) return source;
+    result = source.slice(0, start + node.range[0]) + value + source.slice(start + node.range[1]);
+  }
+  if (!frontmatter(result)?.fields.some((f) => f.name === "estado" && f.text === status)) throw Error("Edita este estado en la nota de origen.");
+  return result;
+}

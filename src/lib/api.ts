@@ -160,6 +160,8 @@ export interface RestoreResult {
   renamed: number;
 }
 
+export type BackupScope = { kind: "folder"; spaceId: string; folderId: string } | { kind: "workspace"; spaceId: string } | { kind: "all" };
+
 export interface ExportReport {
   path: string;
   notes: number;
@@ -312,7 +314,8 @@ export const api = {
   saveAttachment: (bytes: Uint8Array) => invoke<string>("save_attachment", { bytesBase64: bytesToBase64(bytes) }),
 
   // Vault
-  exportVault: (destPath: string, includeTrash = false) => invoke<ExportReport>("export_vault", { destPath, includeTrash }),
+  backupFolders: (spaceId: string) => invoke<Folder[]>("backup_folders", { spaceId }),
+  exportVault: (destPath: string, includeTrash = false, scope?: BackupScope) => invoke<ExportReport>("export_vault", { destPath, includeTrash, scope }),
   importVault: (srcPath: string) => invoke<ImportReport>("import_vault", { srcPath }),
   importCogniVaultDb: (dbPath: string, uploadsDir: string | null = null) => invoke<ImportReport>("import_cogni_vault_db", { dbPath, uploadsDir }),
   pruneOrphanAttachments: () => invoke<OrphanReport>("prune_orphan_attachments"),

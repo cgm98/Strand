@@ -12,7 +12,25 @@ import { EditorView, keymap, drawSelection, placeholder, highlightActiveLine } f
 import { isolateHistory, history, historyKeymap, defaultKeymap, indentWithTab, undo, redo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
 import { type LucideIcon, Columns2, Images, Superscript, GripVertical, ArrowUp, ArrowDown, CopyPlus } from "lucide-vue-next";
-import { Box, ChartColumn, ChartSpline, MapPin, CalendarRange, PenTool, PanelsTopLeft, AudioLines } from "lucide-vue-next";
+import {
+  Box,
+  ChartColumn,
+  ChartSpline,
+  MapPin,
+  CalendarRange,
+  PenTool,
+  PanelsTopLeft,
+  AudioLines,
+  Gauge,
+  Database,
+  Scale,
+  Grid2x2,
+  FileSearch,
+  Columns3,
+  ListFilter,
+  Target,
+  ClipboardCheck,
+} from "lucide-vue-next";
 import { visualSource, presets, visualTitles, type Visual } from "../../lib/visual";
 import { layoutSource } from "../../lib/layouts";
 import { footnoteChange } from "./footnotes";
@@ -69,7 +87,7 @@ import {
   Workflow,
 } from "lucide-vue-next";
 import { isImageFile, pickImageFiles, serializeImage, uploadImages } from "../../lib/images";
-import { previewStart, liveDecorations, liveModeEffect, focusEffect } from "./liveDecorations";
+import { sourceNote, previewStart, liveDecorations, liveModeEffect, focusEffect } from "./liveDecorations";
 import { insideFormula, previewBlocks, selectionTouches } from "./liveDocument";
 import {
   copySelection,
@@ -153,11 +171,22 @@ function footnote(editor: EditorView) {
 }
 const visualCommands: SlashCommand[] = (
   [
-    ["chart", ChartColumn, "Barras, líneas, sectores y dispersión", "grafico echarts datos"],
-    ["dashboard", PanelsTopLeft, "Agrupar propiedades de notas", "dashboard panel propiedades"],
+    ["consulta", Database, "Inserta una vista de la biblioteca", "consulta query vista tareas"],
+    ["referencia", ClipboardCheck, "Vincula una decisión o comparación", "referencia sincronizar bloque"],
+    ["kanban", Columns3, "Organiza tareas por estado", "kanban tareas tablero"],
+    ["comparador", ListFilter, "Compara alternativas con criterios ponderados", "comparador opciones pesos"],
+    ["progreso", Target, "Registra avances en metas y hábitos", "progreso objetivos metas habitos"],
+    ["decision", ClipboardCheck, "Documenta motivos y consecuencias", "decision argumentos acuerdo"],
+    ["chart", ChartColumn, "Barras, líneas, histograma, boxplot, calor, cascada", "grafico echarts datos estadistica bi"],
+    ["dashboard", PanelsTopLeft, "Agrupar o comparar propiedades de notas", "dashboard panel propiedades experimentos"],
+    ["kpi", Gauge, "Tarjetas de métricas, metas y variaciones", "kpi indicadores metricas bi finanzas"],
+    ["data", Database, "Filtra CSV y crea tablas dinámicas", "datos csv tabla dinamica pivot perfil"],
+    ["ledger", Scale, "Asiento Debe/Haber con cuadre automático", "asiento contable balance debe haber contabilidad finanzas"],
+    ["matrix", Grid2x2, "Matriz de confusión y métricas F1/MCC", "matriz confusion ml ia evaluacion"],
+    ["text", FileSearch, "Conteo de escritura, tokens y chunks RAG", "texto palabras tokens llm rag chunks escritor"],
     ["3d", Box, "GLB, glTF, OBJ, STL, FBX o PLY", "3d modelo render"],
-    ["plot", ChartSpline, "Curvas y superficies interactivas", "matematica funcion superficie 2d 3d vectores fisica"],
-    ["map", MapPin, "Coordenadas y rutas sin conexión", "mapa mundo coordenadas"],
+    ["plot", ChartSpline, "Curvas, distribuciones, activaciones y 3D", "matematica funcion superficie 2d 3d normal sigmoide gelu ia"],
+    ["map", MapPin, "Coordenadas, rutas y mapa coroplético", "mapa mundo coordenadas paises"],
     ["timeline", CalendarRange, "Eventos por fecha", "tiempo cronologia eventos"],
     ["board", PenTool, "Dibujo, formas y texto", "pizarra canvas dibujo"],
     ["media", AudioLines, "Audio, vídeo o PDF", "audio video pdf multimedia"],
@@ -238,15 +267,18 @@ function completions(context: CompletionContext) {
   // «/» solo al principio de una línea (o tras espacios), como en Notion.
   const slash = context.matchBefore(/\/[\p{L}\d ]*$/u);
   if (!slash || insideCode(context.state, context.pos) || context.state.sliceDoc(context.state.doc.lineAt(slash.from).from, slash.from).trim()) return null;
-  const query = normalize(slash.text.slice(1).trim());
+  const terms = normalize(slash.text.slice(1).trim()).split(/\s+/);
   return {
     from: slash.from,
     filter: false,
     options: slashCommands
-      .filter((c) => !query || (" " + normalize(c.label + " " + c.keywords + " " + c.detail)).includes(" " + query))
+      .filter((c) => {
+        const words = " " + normalize(c.label + " " + c.keywords + " " + c.detail);
+        return terms.every((term) => words.includes(" " + term));
+      })
       .map((c): Completion => ({
         label: c.label,
-
+        detail: c.detail,
         type: "keyword",
         apply: (editor, _c, from, to) => {
           editor.dispatch({ changes: { from, to }, selection: { anchor: from } });
@@ -811,6 +843,7 @@ function createState(id: string, content: string) {
       EditorView.lineWrapping,
       syntaxHighlighting(markdownHighlightStyle),
       placeholder("Escribe algo, o pulsa «/» para insertar títulos, listas, imágenes, tablas…"),
+      sourceNote.of(id),
       liveDecorations,
       exitPastedBlock,
       autocompletion({

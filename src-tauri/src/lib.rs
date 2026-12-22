@@ -6,6 +6,7 @@ pub mod error;
 mod mcp_clients;
 mod library;
 mod spaces;
+pub use spaces::{Space, active as active_space, catalog as space_catalog, dir as space_dir};
 mod local_tools;
 mod github;
 mod protection;
@@ -85,6 +86,7 @@ pub fn run() {
             commands::save_attachment,
             visual::export_visual,
             commands::prune_orphan_attachments,
+            commands::backup_folders,
             commands::export_vault,
             commands::import_vault,
             commands::import_cogni_vault_db,

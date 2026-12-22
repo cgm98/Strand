@@ -14,6 +14,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[derive(Serialize)]
 pub struct Entry {
+    version: i64,
     id: String,
     excerpt: String,
     tags: Vec<String>,
@@ -27,7 +28,7 @@ pub struct Entry {
 fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
     let mut stmt=conn.prepare("SELECT n.id, n.body,
  (SELECT json_group_array(t.name) FROM note_tags nt JOIN tags t ON nt.tag_id=t.id WHERE nt.note_id=n.id),
- EXISTS(SELECT 1 FROM note_links l WHERE l.source_id=n.id) OR EXISTS(SELECT 1 FROM note_links l JOIN notes src ON l.source_id=src.id WHERE l.target_key=n.title_key AND src.deleted_at IS NULL)
+ EXISTS(SELECT 1 FROM note_links l WHERE l.source_id=n.id) OR EXISTS(SELECT 1 FROM note_links l JOIN notes src ON l.source_id=src.id WHERE l.target_key=n.title_key AND src.deleted_at IS NULL), n.version
  FROM notes n WHERE n.deleted_at IS NULL")?;
     let mut rows = stmt.query([])?;
     let mut result = vec![];
@@ -76,6 +77,7 @@ fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
         }
         let tags: String = row.get(2)?;
         result.push(Entry {
+            version: row.get(4)?,
             id: row.get(0)?,
             excerpt: body.chars().take(2048).collect(),
             tags: serde_json::from_str(&tags).unwrap_or_default(),
@@ -295,6 +297,43 @@ mod tests {
         assert!(version(dir.path(), "a", "", "../escape").is_err());
     }
     #[test]
+    fn task_index_tracks_writes_and_rejects_stale_revisions() {
+        use crate::models::{CreateNote, UpdateNote};
+        let db = crate::db::open_in_memory().unwrap();
+        let note = notes::create(
+            &db,
+            &CreateNote {
+                title: "Proyecto".into(),
+                body: "- [ ] Revisar\n- [ ] Revisar".into(),
+                folder_id: None,
+            },
+        )
+        .unwrap();
+        for step in 0..100 {
+            let before = entries(&db).unwrap().remove(0);
+            let done = step % 2 == 0;
+            let second = if done { "- [x] Revisar" } else { "- [ ] Revisar" };
+            let edit = UpdateNote {
+                title: None,
+                body: Some(format!("- [ ] Revisar\n{second}")),
+                expected_version: before.version,
+            };
+            let saved = notes::update(&db, &note.id, &edit).unwrap();
+            let stale = UpdateNote {
+                body: Some("Edición obsoleta".into()),
+                ..edit
+            };
+            assert!(notes::update(&db, &note.id, &stale).is_err());
+            let after = entries(&db).unwrap().remove(0);
+            assert_eq!(after.version, saved.version);
+            assert_eq!(after.done, usize::from(done));
+            assert_eq!(after.pending + after.done, 2);
+            assert_eq!(after.tasks[0], (0, "- [ ] Revisar".into()));
+            assert_eq!(after.tasks[1], (1, second.into()));
+        }
+    }
+
+    #[test]
     fn library_tasks() {
         let db = crate::db::open_in_memory().unwrap();
         notes::create(
@@ -308,6 +347,7 @@ mod tests {
         .unwrap();
         let items = entries(&db).unwrap();
         assert_eq!(items[0].tasks.len(), 2);
+        assert_eq!(items[0].version, 1);
         assert_eq!((items[0].pending, items[0].done), (1, 1));
     }
 }

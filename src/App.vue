@@ -6,8 +6,11 @@
 import { listen } from "@tauri-apps/api/event";
 import TasksDialog from "./components/TasksDialog.vue";
 import LiveEditor from "./components/editor/LiveEditor.vue";
-import { tasksFrom, updateTask, type Task } from "./lib/tasks";
-import { visualCards } from "./lib/visual";
+import { tasksFrom, toggleTask, updateTask, type Task } from "./lib/tasks";
+import { folders, lastChange, queryConfig, workspace } from "./lib/queries";
+import { changeStatusField } from "./lib/frontmatter";
+import type { Filter } from "./lib/library";
+import { visualCards, visualSource } from "./lib/visual";
 import SpacesDialog from "./components/SpacesDialog.vue";
 import CanvasDialog from "./components/CanvasDialog.vue";
 import { activeSpace } from "./lib/spaces";
@@ -120,8 +123,35 @@ watch(
     timer = setTimeout(refreshIndex, 350);
   },
 );
+let previousEdit: { id: string; version: number; body: string } | null = null;
 const cards = computed(() => store.summaries.map((n) => describe(n, entries.value.get(n.id))));
-watch(cards, (value) => (visualCards.value = value), { immediate: true });
+watch(
+  () => store.folders,
+  (value) => (folders.value = value),
+  { immediate: true },
+);
+watch(
+  cards,
+  (value) => {
+    visualCards.value = value.filter((c) => c.version !== undefined && !c.locked && !isProtected(store.notes[c.id]?.body ?? ""));
+    if (previousEdit && !visualCards.value.some((c) => c.id === previousEdit?.id && c.version === previousEdit?.version)) {
+      previousEdit = null;
+      lastChange.value = "";
+    }
+  },
+  { immediate: true },
+);
+function insertQuery(filter: Filter) {
+  if (!current.value || locked.value) return toast.error("Abre una nota sin protección para insertar la vista.");
+  try {
+    const config = queryConfig(filter, filter.layout === "Lista" ? "list" : "table");
+    insertMedia(visualSource("consulta", config));
+    wide.value = false;
+    toast.success("Vista añadida al final de la nota.");
+  } catch (e) {
+    toast.error(message(e));
+  }
+}
 const current = computed(() => (activeFileId.value ? store.notes[activeFileId.value] : undefined));
 const locked = computed(() => isProtected(current.value?.body ?? ""));
 function toggleLibrary() {
@@ -421,13 +451,35 @@ async function deleteFolder(id: string) {
 
 // ---------- Menú «Más» ----------
 const tasks = computed(() => tasksFrom(cards.value));
-async function saveTask(task: Task, line: string) {
-  const note = await store.ensureNote(task.id);
-  if (isProtected(note.body)) throw Error("Nota protegida");
-  updateContent(task.id, updateTask(note.body, task, line));
-  if (!(await persist(task.id))) throw Error("No se pudo guardar la tarea.");
+async function editOrigin(id: string, version: number | undefined, modify: (body: string) => string, remember = true) {
+  const note = await store.ensureNote(id);
+  if (isProtected(note.body) || !visualCards.value.some((c) => c.id === id)) throw Error("Origen no disponible.");
+  if (saveStates.value[id] && saveStates.value[id] !== "saved") throw Error("Guarda los cambios pendientes en la nota de origen y vuelve a intentarlo.");
+  if (note.version !== version) {
+    await refreshIndex();
+    throw Error("La nota cambió. Revisa la vista actualizada.");
+  }
+  const body = note.body;
+  const next = modify(body);
+  if (next === body) return;
+  updateContent(id, next);
+  if (!(await persist(id))) throw Error("No se pudo guardar. Revisa la nota de origen.");
+  previousEdit = remember && note.body === next && note.version === version + 1 ? { id, version: note.version, body } : null;
+  lastChange.value = previousEdit ? id : "";
   await refreshIndex();
 }
+async function saveTask(task: Task, line: string) {
+  await editOrigin(task.id, task.version, (body) => updateTask(body, task, line));
+}
+workspace.value = {
+  open: openFile,
+  change: (t) => saveTask(t, toggleTask(t)),
+  undo: async () => {
+    const edit = previousEdit;
+    if (edit) await editOrigin(edit.id, edit.version, () => edit.body, false);
+  },
+  status: (card, value) => editOrigin(card.id, card.version, (body) => changeStatusField(body, value)),
+};
 const reminded = new Set<string>();
 function remind() {
   const due = tasks.value.filter((t) => !t.done && Date.parse(t.date) <= Date.now() && !reminded.has(t.id + t.index + t.date));
@@ -802,6 +854,7 @@ const noteCount = computed(() => store.summaries.length);
         :cards="cards"
         :wide="wide"
         :active="activeFileId"
+        @insert="insertQuery"
         @open="openFile"
         @expand="wide = !wide"
         @close="toggleLibrary"
@@ -934,6 +987,7 @@ const noteCount = computed(() => store.summaries.length);
     />
     <VaultDialog
       v-if="dialog === 'vault' || dialog === 'import' || dialog === 'storage'"
+      :flush="flushUnsaved"
       :mode="dialog"
       @markdown="(files) => importMarkdownFiles(null, files)"
       @close="dialog = ''"

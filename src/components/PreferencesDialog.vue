@@ -144,8 +144,8 @@ onMounted(loadClients);
         <section v-show="category === 'Conectar con IA'" class="pref-section" aria-labelledby="pref-mcp">
           <h3 id="pref-mcp">Conectar con IA</h3>
           <p class="pref-help">
-            El servidor usa el espacio Principal por defecto. Deja que Claude, Codex o Gemini lean y editen tus notas directamente, vía un servidor MCP local
-            (<code>strand-mcp</code>). Conectar agrega la entrada en el archivo de configuración de cada herramienta; no se toca nada más de ese archivo.
+            Al iniciar, <code>strand-mcp</code> abre el espacio activo de Strand. Claude, Codex o Gemini pueden consultar y cambiar de espacio en su propia
+            sesión sin cambiar el del escritorio. Si defines <code>STRAND_DB_PATH</code>, el cliente solo podrá usar esa base.
           </p>
           <p v-if="clientErrors['*']" class="pref-mcp-error">{{ clientErrors["*"] }}</p>
           <p v-else-if="loadingClients" class="pref-help">Buscando clientes instalados…</p>

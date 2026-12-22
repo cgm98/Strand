@@ -6,6 +6,7 @@ export function tasksFrom(cards: Card[]) {
         const date = raw.match(/ @fecha\((\d{4}-\d\d-\d\dT\d\d:\d\d)(?:,(diaria|semanal))?\)$/);
         return {
           id: c.id,
+          version: c.version,
           title: c.title,
           index,
           raw,

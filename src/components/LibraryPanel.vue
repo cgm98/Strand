@@ -18,12 +18,12 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-vue-next";
-import { library, layouts, categories, emptyFilter, filterCards, dateKey, mark, type Card } from "../lib/library";
+import { library, layouts, categories, emptyFilter, filterCards, dateKey, mark, type Card, type Filter } from "../lib/library";
 import { imageUrl } from "../lib/images";
 import { useNotesStore } from "../stores/notes";
 const viewIcons = { Lista: List, Galería: LayoutGrid, Tabla: Table2, Tablero: Columns3, Calendario: CalendarDays };
 const props = defineProps<{ cards: Card[]; active: string | null; wide: boolean }>();
-const emit = defineEmits<{ open: [id: string]; expand: []; create: []; close: [] }>();
+const emit = defineEmits<{ insert: [filter: Filter]; open: [id: string]; expand: []; create: []; close: [] }>();
 const store = useNotesStore();
 const filter = reactive({ ...emptyFilter(), layout: library.layout });
 const more = ref(false),
@@ -122,6 +122,9 @@ watch(
         <option value="">Vistas guardadas</option>
         <option v-for="v in library.filters" :key="v.name">{{ v.name }}</option>
       </select>
+      <button class="btn full" :disabled="!active" title="Añadir al final de la nota activa como lista o tabla" @click="emit('insert', filter)">
+        Insertar vista en la nota
+      </button>
       <template v-if="more">
         <select v-model="filter.folder" aria-label="Carpeta">
           <option value="">Carpetas</option>

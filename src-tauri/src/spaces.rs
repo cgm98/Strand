@@ -14,11 +14,11 @@ use uuid::Uuid;
 
 #[derive(Serialize)]
 pub struct Space {
-    id: String,
-    name: String,
+    pub id: String,
+    pub name: String,
 }
 
-fn dir(root: &Path, id: &str) -> AppResult<PathBuf> {
+pub fn dir(root: &Path, id: &str) -> AppResult<PathBuf> {
     if id == "main" {
         return Ok(root.into());
     }
@@ -36,7 +36,15 @@ pub fn active(root: &Path) -> AppResult<PathBuf> {
     }
     dir(root, &fs::read_to_string(path)?)
 }
-fn catalog(root: &Path) -> AppResult<Vec<Space>> {
+pub fn catalog(root: &Path) -> AppResult<Vec<Space>> {
+    read_catalog(root, false)
+}
+
+pub(crate) fn backup_catalog(root: &Path) -> AppResult<Vec<Space>> {
+    read_catalog(root, true)
+}
+
+fn read_catalog(root: &Path, strict: bool) -> AppResult<Vec<Space>> {
     let mut list = vec![Space {
         id: "main".into(),
         name: "Principal".into(),
@@ -46,11 +54,16 @@ fn catalog(root: &Path) -> AppResult<Vec<Space>> {
     for e in fs::read_dir(base)? {
         let e = e?;
         let id = e.file_name().to_string_lossy().into_owned();
-        if id != "main"
-            && let Ok(path) = dir(root, &id)
-            && let Ok(name) = fs::read_to_string(path.join("name"))
-        {
-            list.push(Space { id, name })
+        if Uuid::parse_str(&id).is_err() {
+            continue;
+        }
+        let name = dir(root, &id).and_then(|path| Ok(fs::read_to_string(path.join("name"))?));
+        match name {
+            Ok(name) => list.push(Space { id, name }),
+            Err(e) if strict => return Err(AppError::validation(format!(
+                "No se pudo leer el espacio {id}. Se canceló la copia completa. {e}"
+            ))),
+            Err(_) => continue,
         }
     }
     list[1..].sort_by(|a, b| a.name.cmp(&b.name));
@@ -80,7 +93,7 @@ fn create(root: &Path, name: &str) -> AppResult<Space> {
         name: name.into(),
     })
 }
-fn root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+pub(crate) fn root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map_err(|e| AppError::Internal(e.to_string()))

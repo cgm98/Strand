@@ -262,9 +262,28 @@ pub async fn prune_orphan_attachments(state: State<'_, AppState>) -> AppResult<O
 // ---------- Vault ----------
 
 #[tauri::command]
-pub async fn export_vault(state: State<'_, AppState>, dest_path: String, include_trash: bool) -> AppResult<ExportReport> {
+pub async fn backup_folders(app: AppHandle, state: State<'_, AppState>, space_id: String) -> AppResult<Vec<Folder>> {
+    let root = crate::spaces::root(&app)?;
+    blocking(&state, move |_, _| {
+        let (conn, _) = vault::backup::open_space(&root, &space_id)?;
+        folders::list(&conn)
+    }).await
+}
+
+#[tauri::command]
+pub async fn export_vault(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    dest_path: String,
+    include_trash: bool,
+    scope: Option<vault::backup::Scope>,
+) -> AppResult<ExportReport> {
+    let root = crate::spaces::root(&app)?;
     let dest = PathBuf::from(dest_path);
-    blocking(&state, move |conn, att| vault::export::export_zip(conn, att, &dest, include_trash)).await
+    blocking(&state, move |conn, att| match scope {
+        Some(scope) => vault::backup::export(&root, &dest, include_trash, scope),
+        None => vault::export::export_zip(conn, att, &dest, include_trash),
+    }).await
 }
 
 #[tauri::command]

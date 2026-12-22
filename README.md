@@ -32,16 +32,27 @@ Strand is a local-first Markdown notebook for Linux and macOS. Keep separate wor
 
 Type `/` in a note and choose a block. Use the pencil icon to edit its settings. Strand stores the configuration as YAML inside a Markdown code fence.
 
-| Command       | What you can do                                                                                                                     |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `/modelo`     | Orbit a 3D model, inspect its wireframe and export a PNG. Import a self-contained GLB, glTF, OBJ, FBX, STL or PLY file up to 20 MB. |
-| `/funcion`    | Plot curves, surfaces and vector fields or simulate a pendulum.                                                                     |
-| `/grafico`    | Compare data in bar, line, doughnut or scatter charts.                                                                              |
-| `/panel`      | Group notes by a property and count them or sum a numeric field. Protected notes are excluded.                                      |
-| `/mapa`       | Place markers and routes on an offline world map. Enter points as name, longitude, latitude.                                        |
-| `/tiempo`     | Sort events by date and expand individual descriptions.                                                                             |
-| `/pizarra`    | Draw, connect shapes, add sticky notes and images, then export the view as PNG, SVG or PDF.                                         |
-| `/multimedia` | Embed images, audio, video or PDF pages.                                                                                            |
+| Command       | What you can do                                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/modelo`     | Orbit a 3D model, inspect its wireframe and export a PNG. Import a self-contained GLB, glTF, OBJ, FBX, STL or PLY file up to 20 MB.                             |
+| `/funcion`    | Plot curves, statistical distributions (Normal), AI activations (Sigmoid, GELU, SiLU), surfaces, vector fields or simulate a pendulum.                          |
+| `/grafico`    | Compare data with multi-series bars/lines, doughnut, scatter (with linear trendline & $R^2$), histogram, boxplot, heatmap, waterfall, funnel, treemap or radar. |
+| `/panel`      | Group or tabulate notes by properties (`count`, `sum`, `avg`, `min`, `max`, `filter`, `view: table`). Protected notes are excluded.                             |
+| `/consulta` | Embed a library query as a list, editable status table, task board, progress tracker or aggregate. |
+| `/referencia` | Display a saved decision or comparison from the same workspace. Convert it into an independent copy when needed. |
+| `/kanban` | Organize local cards in three stages or update Markdown checkboxes from a library query. |
+| `/comparador` | Compare alternatives using weighted scores from 0 to 5. |
+| `/progreso` | Track goals and habits with editable counters and targets. |
+| `/decision` | Record a decision, its status, rationale and consequences. |
+| `/kpi`        | Display compact KPI cards with value, percentage delta and target progress bar.                                                                                 |
+| `/datos`      | Inspect inline or imported CSV datasets with filtering, sorting, automatic column profiling and interactive Pivot tables.                                       |
+| `/asiento`    | Track accounting debit/credit entries with automatic totals and balance verification.                                                                           |
+| `/matriz`     | Render a confusion matrix (or `[actual, predicted]` pairs) with automatic Accuracy, Precision, Recall, macro F1 and MCC.                                        |
+| `/texto`      | Analyze writing metrics (words, reading time, goal, repetitions) and LLM/RAG token estimates with configurable chunking and overlap.                            |
+| `/mapa`       | Place markers and routes or color countries by value (choropleth) on an offline world map.                                                                      |
+| `/tiempo`     | Sort events by date and expand individual descriptions.                                                                                                         |
+| `/pizarra`    | Draw, connect shapes, add sticky notes and images, then export the view as PNG, SVG or PDF.                                                                     |
+| `/multimedia` | Embed images, audio, video or PDF pages.                                                                                                                        |
 
 Try this rotating shape by pasting the entire block into a note. It works without a model file.
 
@@ -145,13 +156,13 @@ This only works for a from-source build today (it looks for `strand-mcp` next to
 }
 ```
 
-By default it opens `$XDG_DATA_HOME/io.github.cgm98.strand/notas.db` (or `~/.local/share/io.github.cgm98.strand/notas.db`), the database for **Principal**. Switching workspaces in Strand leaves the MCP server on its configured database. Set `STRAND_DB_PATH` to point it at a different file (useful for testing against a copy of your notes first).
+At startup the server opens Strand’s active workspace, falling back to **Principal** on first use. Call `list_workspaces` to check the active workspace and available IDs. Call `switch_workspace` with `{"workspace":"Equipo Demo"}` or an ID and wait for confirmation before editing. The selection applies to this server session only. Switching in the desktop app does not redirect a running server. To restrict a client to a single database, set `STRAND_DB_PATH` and restart the client. This disables workspace switching and hides the other databases.
 
 ### ZIP backups
 
 Enable **Preferencias → Respaldos** to keep the last seven daily ZIPs for the workspace. Store them somewhere private. The archives are unencrypted and the standalone canvas stays local.
 
-Use **Más → Copia de seguridad** to export the saved notes and their referenced attachments. Select the trash option to include deleted notes. The ZIP contains Markdown and metadata. Version history and application preferences stay in the local database.
+Use **Más → Copia de seguridad** to export one folder and its descendants, one workspace, or all workspaces. Choose any workspace without switching to it. The combined ZIP contains a separate ZIP per workspace and a `strand-workspaces.json` index. Extract the desired inner ZIP before importing it into the destination workspace. Select the trash option to include deleted notes. The ZIP contains Markdown and metadata. Version history and application preferences stay in the local database.
 
 If a referenced attachment cannot be copied, Strand leaves the previous backup in place. The ZIP format accepts up to 10 MiB per Markdown file including metadata and 20 MiB per attachment.
 

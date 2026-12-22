@@ -5,6 +5,7 @@ import { plainHeading } from "./outline";
 import { parseImage } from "./images";
 import type { NoteSummary } from "./api";
 export type Entry = {
+  version?: number;
   id: string;
   excerpt: string;
   tags: string[];

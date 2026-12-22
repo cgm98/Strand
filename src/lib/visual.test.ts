@@ -1,6 +1,7 @@
+import { timelineEvents, csvImport } from "./visual";
 import { test, expect } from "bun:test";
 import { previewBlocks } from "../components/editor/liveDocument";
-import { attachmentBlock, decode, fileName, groups, presets, visualSource, visualType, type Visual } from "./visual";
+import { attachmentBlock, dashboardTable, decode, fileName, groups, presets, visualSource, visualType, type Visual } from "./visual";
 import { expression, domain } from "./equations";
 import { wavClip } from "./wav";
 import { surface, pendulum, vectors, disposeObject } from "../components/visual/geometry";
@@ -27,16 +28,24 @@ test("Los adjuntos siguen usando enlaces locales", () => {
 });
 test("Los paneles agregan propiedades y omiten las notas protegidas", () => {
   const cards = [
-    { locked: false, fields: { estado: "Listo", n: "7" } },
-    { locked: false, fields: { estado: "Listo", n: "3" } },
-    { locked: true, fields: { estado: "Listo", n: "10" } },
+    { locked: false, title: "Exp 1", fields: { tipo: "Experimento", estado: "Listo", n: "7" } },
+    { locked: false, title: "Exp 2", fields: { tipo: "Experimento", estado: "Listo", n: "3" } },
+    { locked: false, title: "Borrador", fields: { tipo: "Nota", estado: "Listo", n: "50" } },
+    { locked: true, title: "Privada", fields: { tipo: "Experimento", estado: "Listo", n: "10" } },
   ];
-  expect(groups(cards, "estado")).toEqual([["Listo", 2]]);
-  expect(groups(cards, "estado", "n")).toEqual([["Listo", 10]]);
+  expect(groups(cards, "estado")).toEqual([["Listo", 3]]);
+  expect(groups(cards, "estado", "n")).toEqual([["Listo", 60]]);
+  expect(groups(cards, "estado", "n", { aggregate: "avg", filter: { tipo: "Experimento" } })).toEqual([["Listo", 5]]);
+  const tbl = dashboardTable(cards, ["titulo", "n"], { tipo: "Experimento" }, "n");
+  expect(tbl.rows).toEqual([
+    ["Exp 1", "7"],
+    ["Exp 2", "3"],
+  ]);
 });
 test("Las funciones son matemáticas sin ejecución de JavaScript", () => {
   expect(expression("a*sin(PI/2)+x^2")(3, 0, 2)).toBeCloseTo(11);
   expect(expression("sqrt(x^2+y^2)")(3, 4, 1)).toBe(5);
+  expect(expression("0.5*x*(1+tanh(sqrt(2/PI)*(x+0.044715*x^3)))")(0, 0, 1)).toBeCloseTo(0);
   for (const invalid of ["window.alert(1)", "x=1", "x;y", "constructor()", "x[0]", "random()"]) expect(() => expression(invalid)).toThrow();
   expect(() => domain([4, 3])).toThrow();
   expect(() => decode("x: &ref [3]\ny: *ref")).toThrow();
@@ -76,4 +85,22 @@ test("El mapa no dibuja segmentos de Fiyi y Siberia a través del mundo", async 
     for (const polygon of polygons.flatMap(splitPacific))
       for (const ring of polygon) expect(ring.some(([x], i) => i > 0 && Math.abs(x - ring[i - 1][0]) > 180)).toBe(false);
   }
+});
+
+test("la importación valida el tamaño final en YAML antes de reemplazar los datos", () => {
+  const original = { csv: "a,b\n1,2" };
+  expect(() => csvImport(original, "grande.csv", "a,b\n" + "1,2\n".repeat(90000))).toThrow("500 000");
+  expect(original.csv).toBe("a,b\n1,2");
+  expect(csvImport(original, "nuevo.csv", "a,b\n3,4").csv).toBe("a,b\n3,4");
+});
+
+test("la cronología ordena fechas locales e ISO y rechaza días inexistentes", () => {
+  const rows = [
+    ["01/02/2026", "B"],
+    ["31/01/2026", "A"],
+    ["2024-02-29", "C"],
+  ];
+  expect(timelineEvents(rows).map((r) => r[1])).toEqual(["C", "A", "B"]);
+  expect(timelineEvents(rows, true).map((r) => r[1])).toEqual(["B", "A", "C"]);
+  expect(() => timelineEvents([["29/02/2025", "X"]])).toThrow("Fila 1");
 });

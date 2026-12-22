@@ -1,24 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { table, type Config } from "../../lib/visual";
+import { timelineEvents, type Config } from "../../lib/visual";
 const props = defineProps<{ config: Config }>();
 const reverse = ref(false);
 const events = computed(() => {
   try {
-    return table(props.config.events, 2)
-      .slice()
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0])) * (reverse.value ? -1 : 1));
-  } catch {
-    return [];
+    return { rows: timelineEvents(props.config.events, reverse.value) };
+  } catch (e) {
+    return { rows: [], error: e instanceof Error ? e.message : "Revisa las fechas." };
   }
 });
 </script>
 <template>
   <div class="timeline">
     <button class="btn" @click="reverse = !reverse">{{ reverse ? "Más recientes primero" : "Más antiguos primero" }}</button>
-    <p v-if="!events.length" role="alert">Añade filas con fecha, evento y descripción opcional.</p>
+    <p v-if="!events.rows.length" role="alert">{{ events.error }}</p>
     <ol>
-      <li v-for="([date, title, description], i) in events" :key="i">
+      <li v-for="([date, title, description], i) in events.rows" :key="i">
         <time>{{ date }}</time>
         <details v-if="description">
           <summary>{{ title }}</summary>

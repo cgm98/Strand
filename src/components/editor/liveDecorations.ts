@@ -1,6 +1,6 @@
 // Portado de cogni-vault. Cambios: saneado con `sanitizeHtml` (admite imágenes
 // `attachment://`), widgets inline accesibles por teclado y rutas de import.
-import { StateField, StateEffect, Transaction, type EditorState, type Range } from "@codemirror/state";
+import { Facet, StateField, StateEffect, Transaction, type EditorState, type Range } from "@codemirror/state";
 import { EditorView, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
@@ -23,6 +23,7 @@ import type { CalloutKind } from "./calloutIcons";
 import { readCallout } from "../../lib/callouts";
 import { parseImage } from "../../lib/images";
 
+export const sourceNote = Facet.define<string, string>({ combine: (ids) => ids[0] ?? "" });
 const VisualBlock = defineAsyncComponent(() => import("../visual/VisualBlock.vue"));
 export const liveModeEffect = StateEffect.define<boolean>();
 export const focusEffect = StateEffect.define<boolean>();
@@ -115,6 +116,7 @@ class PreviewWidget extends WidgetType {
       dom.className = "cm-live-preview";
       mountWidget(dom, this.kind === "visual" ? VisualBlock : LayoutBlock, {
         kind: this.kind === "visual" ? visualType(this.source.split("\n", 1)[0].replace(/^\s*[`~]+/, "")) : this.kind,
+        ...(this.kind === "visual" ? { owner: view.state.facet(sourceNote) } : {}),
         content: this.code,
         onRemove: remove,
         onUpdate: (source: string, preserve = false) => {

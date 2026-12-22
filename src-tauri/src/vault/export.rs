@@ -56,12 +56,31 @@ fn json(s: &str) -> String {
 /// por nota con frontmatter (id, título, fechas, etiquetas) y las imágenes en
 /// `_attachments/`. Se escribe en un temporal y se renombra al final.
 pub fn export_zip(conn: &Connection, attachments_dir: &Path, dest: &Path, include_trash: bool) -> AppResult<ExportReport> {
+    export_selection(conn, attachments_dir, dest, include_trash, None)
+}
+
+pub(super) fn export_selection(
+    conn: &Connection,
+    attachments_dir: &Path,
+    dest: &Path,
+    include_trash: bool,
+    folder: Option<&str>,
+) -> AppResult<ExportReport> {
     // La app y el servidor MCP pueden escribir desde conexiones distintas.
     let snapshot = conn.unchecked_transaction()?;
     let conn = &snapshot;
+    crate::repo::folders::ensure_live(conn, folder)?;
     let folders: HashMap<String, FolderRow> = {
-        let mut stmt = conn.prepare("SELECT id, parent_id, name, deleted_at IS NOT NULL FROM folders")?;
-        stmt.query_map([], |r| {
+        // UNION termina incluso si una carpeta dañada se apunta a sí misma.
+        let mut stmt = conn.prepare(
+            "WITH RECURSIVE branch(id) AS (
+                SELECT ?1 WHERE ?1 IS NOT NULL
+                UNION SELECT f.id FROM folders f JOIN branch ON f.parent_id = branch.id
+             )
+             SELECT id, parent_id, name, deleted_at IS NOT NULL FROM folders
+             WHERE ?1 IS NULL OR id IN (SELECT id FROM branch)",
+        )?;
+        stmt.query_map([folder], |r| {
             Ok((r.get::<_, String>(0)?, FolderRow { parent_id: r.get(1)?, name: r.get(2)?, deleted: r.get(3)? }))
         })?
         .collect::<Result<_, _>>()?
@@ -82,7 +101,7 @@ pub fn export_zip(conn: &Connection, attachments_dir: &Path, dest: &Path, includ
         return Err(AppError::validation("La carpeta de destino no existe"));
     }
     let tmp = parent.join(format!(".notas-export-{}.tmp", new_id()));
-    let result = write_zip(&tmp, attachments_dir, &folders, conn, include_trash, &tags);
+    let result = write_zip(&tmp, attachments_dir, &folders, conn, include_trash, &tags, folder.is_some());
     match result {
         Ok(mut report) => {
             fs::rename(&tmp, dest).inspect_err(|_| {
@@ -105,6 +124,7 @@ fn write_zip(
     conn: &Connection,
     include_trash: bool,
     tags: &HashMap<String, Vec<String>>,
+    subtree: bool,
 ) -> AppResult<ExportReport> {
     let file = fs::File::create(tmp)?;
     let mut zip = ZipWriter::new(file);
@@ -134,9 +154,13 @@ fn write_zip(
     )?;
     let mut rows = stmt.query([include_trash])?;
     while let Some(r) = rows.next()? {
+        let folder_id: Option<String> = r.get(1)?;
+        if subtree && !folder_id.as_ref().is_some_and(|id| folders.contains_key(id)) {
+            continue;
+        }
         let n = NoteRow {
             id: r.get(0)?,
-            folder_id: r.get(1)?,
+            folder_id,
             title: r.get(2)?,
             body: r.get(3)?,
             created_at: r.get(4)?,

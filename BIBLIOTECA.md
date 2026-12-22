@@ -10,6 +10,30 @@ La lista y la galería incluyen extractos. La tabla compacta los resultados. El 
 
 Prueba la plantilla Proyecto y añade una Reunión vinculada al proyecto. Las relaciones se guardan en las propiedades YAML como `rel.nombre` con el identificador de la nota de destino.
 
+## Consultar otras notas desde el editor
+
+Escribe `/consulta` o abre la biblioteca, elige los filtros y pulsa **Insertar vista en la nota**. La biblioteca añade una lista o tabla al final de la nota activa. Los criterios se copian al Markdown. Cambiar después la vista guardada deja esa copia intacta. Las notas coincidentes se actualizan al guardar y refrescar el índice.
+
+En **Filtros** puedes seleccionar una vista guardada, carpeta, etiqueta, texto, propiedad y orden. Las columnas se escriben separadas por comas. El título abre la nota original. La tabla permite cambiar `estado` al salir de la celda. Para borrar el campo o editar YAML complejo, abre la nota original.
+
+Las colecciones Fijadas, Favoritas, Recientes y Protegidas no se pueden insertar. El orden de la tabla prescinde de las fijaciones personales. Las consultas excluyen notas protegidas y elementos de la papelera. Los filtros de texto usan el extracto de biblioteca. Para que una propiedad pueda aparecer, su cabecera YAML debe caber en los primeros 2 048 caracteres del índice.
+
+### Seguir un proyecto
+
+1. Crea una nota Proyecto. En dos notas Reunión selecciona ese proyecto en la propiedad de relación. Añade casillas Markdown y guarda.
+2. Dentro del proyecto, inserta `/kanban`, pulsa **Usar tareas de notas** y en **Filtros** elige `rel.proyecto` como relación con esta nota. Se incluyen únicamente las notas que apuntan directamente al proyecto.
+3. Marca una casilla. Cambia la línea correspondiente de la reunión y se actualiza Mis tareas. Al completar una tarea recurrente se genera la siguiente. El tablero conectado distingue pendientes y completadas. **Volver al bloque original** recupera las tarjetas manuales sin borrar el filtro.
+4. En `/progreso` elige el mismo modo y filtros para consultar las cantidades y el porcentaje. Con cero tareas se muestra **Sin tareas**. También puedes cambiar la presentación de `/consulta` entre Tareas y Progreso.
+5. En `/kpi` o `/panel` pulsa **Resumir notas relacionadas**. Elige la relación en **Filtros**. Sin relación se consideran todas las notas visibles que cumplan los demás criterios. Elige conteo, suma o promedio. **Ver registros** permite comprobar los datos. Un cero cuenta como valor numérico. Los campos vacíos se omiten del promedio.
+
+Si hay cambios pendientes o la versión de origen cambió, guarda o recarga el origen antes de intentar la operación de nuevo. **Deshacer** recupera el último cambio de casilla o estado de la sesión si la versión sigue siendo la misma. Después de cerrar la aplicación utiliza el historial de la nota.
+
+### Reutilizar una decisión o comparación
+
+Pulsa **Permitir referencias** en `/decision` o `/comparador` y guarda la nota. En otro documento del mismo espacio inserta `/referencia`, elige la nota y el bloque. Los cambios se leen desde la versión guardada. **Convertir en copia** sustituye el enlace por un bloque independiente. La referencia solo guarda identificadores.
+
+Si el origen está protegido, eliminado, en otro espacio o tiene identificadores de bloque duplicados, la referencia queda sin resolver. Para repararla elige **Cambiar origen**. Desactivar y volver a activar las referencias genera un nuevo identificador. El ZIP de Strand conserva los enlaces cuando se restauran los mismos identificadores y el mismo espacio.
+
 ## Captura y archivos
 
 **Ctrl + Mayús + N** abre una ventana de captura rápida. El atajo global predeterminado es **Ctrl + Alt + N** y se configura en Preferencias. Requiere que Strand esté abierto y que el escritorio permita el registro del atajo. El borrador queda en almacenamiento local sin cifrar hasta guardarlo.
@@ -40,7 +64,23 @@ Para proteger una nota usa una contraseña de al menos 12 caracteres y guárdala
 
 Pulsa el nombre de Strand en la cabecera o abre **Más → Espacios de trabajo**. Principal sigue usando la base y los adjuntos originales. Crear un espacio vacío conserva el actual. Al elegir **Abrir y reiniciar**, Strand intenta guardar las notas pendientes y comprueba que la ventana de captura rápida esté cerrada antes de reiniciar.
 
-Cada espacio adicional tiene su propia carpeta `spaces/<id>` con base SQLite, adjuntos e historial Git. La biblioteca, el borrador de captura, las extensiones, el lienzo y las pestañas se guardan por espacio en el perfil local. La separación sirve para organizar datos dentro de la misma cuenta del sistema. El servidor MCP sigue usando Principal salvo que se configure explícitamente `STRAND_DB_PATH`. Cambiar de espacio en Strand no cambia la base de un cliente MCP.
+Cada espacio adicional tiene su propia carpeta `spaces/<id>` con base SQLite, adjuntos e historial Git. La biblioteca, el borrador de captura, las extensiones, el lienzo y las pestañas se guardan por espacio en el perfil local. La separación sirve para organizar datos dentro de la misma cuenta del sistema.
+
+### Espacios en el servidor MCP
+
+Al iniciar, `strand-mcp` abre el espacio activo de Strand o Principal si todavía no se eligió otro. Usa `list_workspaces` para consultar el catálogo y el espacio actual. Para cambiar de espacio llama a `switch_workspace` con `{"workspace":"Equipo Demo"}` o con el identificador. Espera la confirmación antes de editar. Si falla, se mantiene la conexión anterior.
+
+El cambio dura hasta que termine esa sesión MCP. No mueve notas ni cambia el escritorio u otras sesiones. Un cambio posterior en el escritorio tampoco redirige una sesión abierta. Para limitar el acceso del conector a un único archivo, configura `STRAND_DB_PATH` y reinicia el cliente. En ese caso el catálogo solo muestra la base configurada.
+
+### Copias manuales y diarias
+
+En **Más → Copia de seguridad** elige el contenido y pulsa **Guardar ZIP**. El espacio activo aparece seleccionado al abrir el diálogo.
+
+- **Una carpeta** permite elegir el espacio y la ruta. Conserva la carpeta seleccionada, sus subcarpetas vacías o con contenido y los adjuntos de las notas incluidas. La copia comienza en la carpeta elegida, sin sus antecesoras.
+- **Un espacio** incluye las notas de la raíz y todas sus carpetas. Puedes elegir otro espacio sin abrirlo.
+- **Todos los espacios** genera un archivo ZIP con un ZIP independiente por espacio y un índice `strand-workspaces.json`. Para recuperar un espacio, extrae su ZIP, abre el espacio de destino y usa **Más → Importar notas → Archivo ZIP**. Strand omite los identificadores existentes.
+
+La opción de papelera se limita al contenido elegido. El formato Markdown incluye etiquetas, fechas y adjuntos referenciados. No incluye historial de versiones, preferencias, lienzo ni Git. El archivo no añade cifrado. Si falla una parte de la copia, se conserva la copia anterior.
 
 En **Preferencias → General** puedes activar la recuperación de pestañas. En **Preferencias → Respaldos** puedes activar un ZIP por día de uso. Se genera al activar la opción, al iniciar o al cambiar de día con la aplicación abierta. Se conservan los siete últimos en `daily-backups` dentro de los datos del espacio. El ZIP incluye las notas, la papelera y los adjuntos referenciados que admite la exportación. No incluye el perfil local, el lienzo, las extensiones ni el historial Git. Los archivos ZIP no añaden cifrado. Para recuperarlos usa **Más → Importar notas**.
 
@@ -74,16 +114,21 @@ En **Preferencias → Extensiones** importa un archivo JSON, revisa el comando, 
 
 En una línea vacía escribe `/` y el nombre de la herramienta. El botón de lápiz abre sus opciones YAML. El botón de ampliar abre una vista independiente. Las opciones guardadas con **Aplicar** se escriben en la propia nota. Los cambios de cámara, zoom y tipo de gráfico hechos en el visor son temporales.
 
-| Comando       | Qué permite                                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `/modelo`     | Importar GLB, glTF, OBJ, FBX, STL o PLY, girar la cámara, acercar y ver la malla.                                     |
-| `/funcion`    | Seleccionar en el lápiz una curva, superficie, parametrización, campo vectorial o péndulo.                            |
-| `/grafico`    | Comparar pares de valores mediante barras, líneas, anillo o dispersión.                                               |
-| `/panel`      | Contar notas por una propiedad o sumar valores numéricos. Excluye notas protegidas.                                   |
-| `/mapa`       | Explorar países sin conexión y mostrar puntos y rutas. Los puntos se escriben en orden de nombre, longitud y latitud. |
-| `/tiempo`     | Ordenar eventos por fecha y desplegar sus descripciones. Usa fechas AAAA-MM-DD.                                       |
-| `/pizarra`    | Dibujar y conectar objetos. Añadir imágenes y adjuntos.                                                               |
-| `/multimedia` | Incrustar audio, vídeo, imágenes y páginas de PDF.                                                                    |
+| Comando       | Qué permite                                                                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/modelo`     | Importar GLB, glTF, OBJ, FBX, STL o PLY, girar la cámara, acercar y ver la malla.                                                                   |
+| `/funcion`    | Seleccionar en el lápiz curvas, distribuciones (Normal), activaciones de IA (Sigmoide, GELU, SiLU), superficies, vectores o péndulo.                |
+| `/grafico`    | Barras, líneas, series múltiples, anillo, dispersión (con tendencia y $R^2$), histograma, boxplot, mapa de calor, cascada, embudo, treemap o radar. |
+| `/panel`      | Agrupar o tabular notas por propiedades (`count`, `sum`, `avg`, `min`, `max`, `filter`, `view: table`). Excluye notas protegidas.                   |
+| `/kpi`        | Mostrar tarjetas compactas de indicadores con valor, variación `%` y barra de progreso contra una meta.                                             |
+| `/datos`      | Explorar tablas CSV (pegadas o importadas) con filtro, orden, perfilado estadístico por columna y tabla dinámica (Pivot).                           |
+| `/asiento`    | Registrar asientos contables de Debe y Haber con totales y validación automática de cuadre.                                                         |
+| `/matriz`     | Evaluar una matriz de confusión (o pares `[real, predicho]`) con Exactitud, Precisión, Recall, F1 macro y MCC automáticos.                          |
+| `/texto`      | Analizar métricas de escritura (palabras, lectura, meta, repeticiones) y tokens/chunks RAG con solapamiento configurable.                           |
+| `/mapa`       | Explorar países sin conexión, mostrar puntos/rutas o colorear países por valor (mapa coroplético).                                                  |
+| `/tiempo`     | Ordenar eventos por fecha y desplegar sus descripciones. Usa fechas AAAA-MM-DD o DD/MM/AAAA.                                                                     |
+| `/pizarra`    | Dibujar y conectar objetos. Añadir imágenes y adjuntos.                                                                                             |
+| `/multimedia` | Incrustar audio, vídeo, imágenes y páginas de PDF.                                                                                                  |
 
 ### Ejemplos para pegar en Markdown
 
