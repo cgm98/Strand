@@ -2,11 +2,11 @@
 // Visor a pantalla completa de una imagen. Sobre <dialog> nativo: Esc cierra
 // y el foco vuelve a donde estaba.
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import { X, ZoomIn, ZoomOut, RefreshCcw } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut, RefreshCcw } from "lucide-vue-next";
 import { useZoomPan } from "../composables/useZoomPan";
 
-defineProps<{ src: string; alt: string }>();
-const emit = defineEmits<{ (e: "close"): void }>();
+const props = defineProps<{ src: string; alt: string; sequence?: boolean }>();
+const emit = defineEmits<{ close: []; step: [delta: number] }>();
 const dialog = ref<HTMLDialogElement>();
 const zoomImg = ref<HTMLElement>();
 const viewport = ref<HTMLElement>();
@@ -24,6 +24,16 @@ onBeforeUnmount(() => {
   previous?.focus?.();
 });
 
+function step(delta: number) {
+  zoom.reset();
+  emit("step", delta);
+}
+function onKey(event: KeyboardEvent) {
+  if (props.sequence && zoom.state.scale === 1 && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    event.preventDefault();
+    step(event.key === "ArrowLeft" ? -1 : 1);
+  } else zoom.onKeydown(event);
+}
 function onViewportClick(event: MouseEvent) {
   if (event.target === event.currentTarget) emit("close");
 }
@@ -31,13 +41,7 @@ function onViewportClick(event: MouseEvent) {
 
 <template>
   <Teleport to="body">
-    <dialog
-      ref="dialog"
-      class="lightbox"
-      :aria-label="alt ? `Imagen ampliada: ${alt}` : 'Imagen ampliada'"
-      @cancel.prevent="emit('close')"
-      @keydown="zoom.onKeydown"
-    >
+    <dialog ref="dialog" class="lightbox" :aria-label="alt ? `Imagen ampliada: ${alt}` : 'Imagen ampliada'" @cancel.prevent="emit('close')" @keydown="onKey">
       <div
         ref="viewport"
         class="lightbox-viewport"
@@ -57,6 +61,7 @@ function onViewportClick(event: MouseEvent) {
         </figure>
       </div>
       <div class="lightbox-toolbar">
+        <button v-if="sequence" type="button" aria-label="Imagen anterior" @click="step(-1)"><ChevronLeft :size="18" /></button>
         <button type="button" aria-label="Alejar" title="Alejar (-)" @click="zoom.zoomOut">
           <ZoomOut :size="18" aria-hidden="true" />
         </button>
@@ -67,6 +72,7 @@ function onViewportClick(event: MouseEvent) {
         <button type="button" aria-label="Restablecer zoom" title="Restablecer zoom (0)" @click="zoom.reset">
           <RefreshCcw :size="18" aria-hidden="true" />
         </button>
+        <button v-if="sequence" type="button" aria-label="Imagen siguiente" @click="step(1)"><ChevronRight :size="18" /></button>
       </div>
       <button type="button" class="lightbox-close" aria-label="Cerrar" title="Cerrar (Esc)" @click="emit('close')">
         <X :size="20" aria-hidden="true" />

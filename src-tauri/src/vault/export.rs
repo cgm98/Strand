@@ -167,6 +167,10 @@ fn write_zip(
             let path = format!("{up}{ATTACHMENTS_DIR}/{name}");
             source.replace_range(range, &path);
         }
+        let source = crate::attachments::MODEL_REF.replace_all(&source, |c: &Captures| {
+            used_attachments.insert(c[2].to_string());
+            format!("{}{up}{ATTACHMENTS_DIR}/{}{}", &c[1], &c[2], &c[3])
+        });
         let body = BODY_REF.replace_all(&source, |c: &Captures| {
             used_attachments.insert(c[1].to_string());
             format!("]({up}{ATTACHMENTS_DIR}/{}{}", &c[1], &c[2])

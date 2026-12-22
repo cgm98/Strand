@@ -17,7 +17,7 @@ use crate::vault::{
     MAX_NOTE_BYTES, basename, dedupe_tags, normalize_ts, note_exists, note_id_exists, parse_frontmatter, rewrite_image_refs, FolderPaths,
 };
 
-const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf", "ogg", "webm", "wav", "m4a", "mp3"];
+const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf", "ogg", "webm", "wav", "m4a", "mp3", "mp4", "glb", "gltf", "obj", "stl", "fbx", "ply"];
 
 /// Sección de relaciones del export de cogni-vault cuando no tenía ninguna.
 static EMPTY_CONNECTIONS: LazyLock<Regex> =
@@ -155,6 +155,10 @@ pub fn import_zip(conn: &Connection, attachments_dir: &Path, src: &Path) -> AppR
                 let stored = resolve(name).unwrap_or_else(|| name.to_owned());
                 body.replace_range(range, &format!("{}{stored}", attachments::BODY_PREFIX));
             }
+            let body = attachments::MODEL_REF.replace_all(&body, |c: &Captures| {
+                let name = resolve(&c[2]).unwrap_or_else(|| c[2].to_owned());
+                format!("{}{}{name}{}", &c[1], attachments::BODY_PREFIX, &c[3])
+            });
             ARCHIVE_REF.replace_all(&body, |c: &Captures| {
                 let name = resolve(&c[1]).unwrap_or_else(|| c[1].to_owned());
                 format!("]({}{name}{}", attachments::BODY_PREFIX, &c[2])
@@ -332,6 +336,27 @@ mod tests {
         }
         let again = import_zip(&dst, &att, &zip).unwrap();
         assert_eq!((again.notes_created, again.notes_skipped), (0, 5));
+    }
+
+    #[test]
+    fn visual_block_survives_export_import_and_cleanup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let att = tmp.path().join("source");
+        let restored = tmp.path().join("restored");
+        let zip = tmp.path().join("visual.zip");
+        let src = open_in_memory().unwrap();
+        let bytes = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3";
+        let name = attachments::save(&att, bytes).unwrap();
+        let other = attachments::save(&att, bytes).unwrap();
+        let body = format!("```strand-3d\nmodel: attachments/{other}\n```\n\n```strand-3d\nfile: '[Modelo](attachments/{name})'\n```");
+        let note = notes::create(&src, &CreateNote {title:"3D".into(), body:body.clone(), folder_id:None}).unwrap();
+        crate::vault::export::export_zip(&src, &att, &zip, false).unwrap();
+        let dst = open_in_memory().unwrap();
+        import_zip(&dst, &restored, &zip).unwrap();
+        assert_eq!(notes::get(&dst, &note.id).unwrap().body, body);
+        assert!(attachments::prune_orphans(&dst,&restored).unwrap().is_empty());
+        assert_eq!(std::fs::read(restored.join(name)).unwrap(), bytes);
+        assert_eq!(std::fs::read(restored.join(other)).unwrap(), bytes);
     }
 
     #[test]

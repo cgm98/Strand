@@ -234,6 +234,12 @@ export interface GithubTarget {
   number: number;
 }
 export const api = {
+  dailyBackup: () => invoke<string>("daily_backup"),
+  spaces: () => invoke<[string, import("./spaces").Space[]]>("spaces"),
+  createSpace: (name: string) => invoke<import("./spaces").Space>("create_space", { name }),
+  switchSpace: (id: string) => invoke<void>("switch_space", { id }),
+  semanticSearch: (query: string) => invoke<SearchHit[]>("semantic_search", { query }),
+  transcribe: (name: string, model: string, lang: string) => invoke<string>("transcribe", { name, model, lang }),
   libraryEntries: () => invoke<import("./library").Entry[]>("library_entries"),
   mediaBytes: (name: string) => invoke<ArrayBuffer>("media_bytes", { name }),
   listMedia: () => invoke<Media[]>("list_media"),
@@ -302,6 +308,7 @@ export const api = {
   // Adjuntos: se manda en base64 (no el body binario crudo de Tauri, que en
   // Windows/WebView2 no funciona — ver comentario en commands.rs). Devuelve
   // el nombre del archivo.
+  exportVisual: (format: "png" | "svg" | "pdf" | "wav", bytes: Uint8Array) => invoke<boolean>("export_visual", { format, data: bytesToBase64(bytes) }),
   saveAttachment: (bytes: Uint8Array) => invoke<string>("save_attachment", { bytesBase64: bytesToBase64(bytes) }),
 
   // Vault

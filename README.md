@@ -4,32 +4,67 @@
 
 <h1 align="center">Strand</h1>
 
-Desktop notes app for Linux and macOS, local-first and cloud-free. Live Markdown editor (Obsidian-style), folders, `[[note]]` links, full-text search, image attachments, trash with restore, version history, and zip export/import.
+Strand is a local-first Markdown notebook for Linux and macOS. Keep separate workspaces for personal notes and projects, sketch ideas on an infinite canvas, and explore 3D models, charts and media directly in your notes.
+
+[Guía en español](BIBLIOTECA.md) · [Interactive blocks](#interactive-blocks) · [Installation](#installation)
 
 ## Features
 
 - **Live Markdown editor**: no Edit/Read modes, floating toolbar on text selection, `/` menu for blocks, tables, [Mermaid](https://mermaid.js.org/), and [KaTeX](https://katex.org/).
+- **Workspaces** keep separate databases, attachments and Git histories. Your existing library stays in **Principal**.
+- **Writing tools** include split editing, focus mode, templates, daily notes and optional tab restoration.
+- **Mis tareas** collects Markdown checkboxes across the workspace. Set due dates and daily or weekly repeats. Reminders appear while Strand is open.
+- **Infinite canvas** lets you arrange notes and ideas on a zoomable board. Use `/pizarra` for a drawing that travels with a single note.
 - **Folder organization** with drag and drop, inline renaming, and unique names among siblings.
 - **`[[note]]` links** with backlinks and wikilink/embed detection.
 - **Full-text search** (FTS5 + BM25, title weighted higher, accent-insensitive).
 - **Tags**, normalized and independent from folders.
-- **Image attachments** (paste or drag), served through a custom protocol (`attachment://`).
+- **Media library** expands for browsing galleries, listening to recordings and previewing files. Crop or rotate a photo and save a copy. Select a waveform range to link an excerpt or export a WAV.
+- **Extensions** add commands to **Ctrl + P** through local JSON files. Review and enable imported commands before using them to create or append to notes.
+- **Note protection** encrypts the body and its saved versions. Titles, tags and attachments remain visible.
 - **Trash** for notes and folders, with restore or purge.
 - **Version history** with automatic snapshots.
 - **Zip export/import**: custom format, compatible with [Obsidian](https://obsidian.md/).
 - **Appearance**: light/dark/system mode, built-in themes (Midnight, Mocha, Sage, Lavender, High Contrast), and user-defined CSS themes/snippets.
 - **Optimistic concurrency** (OCC): warns if a note changed elsewhere before overwriting.
 
+## Interactive blocks
+
+Type `/` in a note and choose a block. Use the pencil icon to edit its settings. Strand stores the configuration as YAML inside a Markdown code fence.
+
+| Command       | What you can do                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/modelo`     | Orbit a 3D model, inspect its wireframe and export a PNG. Import a self-contained GLB, glTF, OBJ, FBX, STL or PLY file up to 20 MB. |
+| `/funcion`    | Plot curves, surfaces and vector fields or simulate a pendulum.                                                                     |
+| `/grafico`    | Compare data in bar, line, doughnut or scatter charts.                                                                              |
+| `/panel`      | Group notes by a property and count them or sum a numeric field. Protected notes are excluded.                                      |
+| `/mapa`       | Place markers and routes on an offline world map. Enter points as name, longitude, latitude.                                        |
+| `/tiempo`     | Sort events by date and expand individual descriptions.                                                                             |
+| `/pizarra`    | Draw, connect shapes, add sticky notes and images, then export the view as PNG, SVG or PDF.                                         |
+| `/multimedia` | Embed images, audio, video or PDF pages.                                                                                            |
+
+Try this rotating shape by pasting the entire block into a note. It works without a model file.
+
+````markdown
+```strand-3d
+shape: torus
+autorotate: true
+environment: studio
+height: 420
+```
+````
+
 ## Tech stack
 
-| Layer           | Technology                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------ |
-| Desktop shell   | [Tauri 2](https://tauri.app/)                                                                    |
-| Backend         | Rust (2024 edition), [rusqlite](https://github.com/rusqlite/rusqlite) with embedded SQLite (WAL) |
-| Frontend        | [Vue 3](https://vuejs.org/) + TypeScript + [Pinia](https://pinia.vuejs.org/)                     |
-| Editor          | [CodeMirror 6](https://codemirror.net/)                                                          |
-| Frontend build  | [Vite](https://vitejs.dev/)                                                                      |
-| Package manager | [bun](https://bun.sh/)                                                                           |
+| Layer              | Technology                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| Desktop shell      | [Tauri 2](https://tauri.app/)                                                                    |
+| Backend            | Rust (2024 edition), [rusqlite](https://github.com/rusqlite/rusqlite) with embedded SQLite (WAL) |
+| Frontend           | [Vue 3](https://vuejs.org/) + TypeScript + [Pinia](https://pinia.vuejs.org/)                     |
+| Editor             | [CodeMirror 6](https://codemirror.net/)                                                          |
+| Interactive blocks | Three.js, Apache ECharts, Konva and WaveSurfer.js                                                |
+| Frontend build     | [Vite](https://vitejs.dev/)                                                                      |
+| Package manager    | [bun](https://bun.sh/)                                                                           |
 
 Linux: distributed as Flatpak and `.deb`. macOS: `.dmg`.
 
@@ -79,6 +114,14 @@ bun run tauri build
 
 Generates binaries/installers for the host system (`.deb`/`AppImage` on Linux, `.dmg`/`.app` on macOS) in `src-tauri/target/release/bundle/`.
 
+### Optional local tools
+
+- **Transcription** requires FFmpeg and `whisper-cli` from whisper.cpp. Choose a multilingual GGML `.bin` model in **Preferencias → Modelos locales**, open a recording and select **Transcribir**.
+- **Semantic search** requires curl and Ollama running locally on port 11434. Run `ollama pull embeddinggemma`, then choose **Ctrl + K → Por significado**. Protected notes are excluded.
+- **Image text recognition** uses Tesseract with the appropriate language data installed.
+
+The current Flatpak lacks the transcription tools and cannot reach Ollama on the host.
+
 ### MCP server (optional, for AI assistants)
 
 Strand ships a local [MCP](https://modelcontextprotocol.io) server (`strand-mcp`) that lets an AI assistant read and edit your notes directly — list/search/create/update notes, folders and tags. It reuses the same validated logic as the desktop app (optimistic versioning, link syncing, tag normalization) and opens the same `notas.db` (SQLite's WAL mode supports this safely even while the app is open).
@@ -102,13 +145,15 @@ This only works for a from-source build today (it looks for `strand-mcp` next to
 }
 ```
 
-By default it opens `$XDG_DATA_HOME/io.github.cgm98.strand/notas.db` (or `~/.local/share/io.github.cgm98.strand/notas.db`), the same path the desktop app uses. Set `STRAND_DB_PATH` to point it at a different file (useful for testing against a copy of your notes first).
+By default it opens `$XDG_DATA_HOME/io.github.cgm98.strand/notas.db` (or `~/.local/share/io.github.cgm98.strand/notas.db`), the database for **Principal**. Switching workspaces in Strand leaves the MCP server on its configured database. Set `STRAND_DB_PATH` to point it at a different file (useful for testing against a copy of your notes first).
 
 ### ZIP backups
 
-Use **Más → Copia de seguridad** to export the saved notes and their referenced images. Select the trash option to include deleted notes. The ZIP contains Markdown and metadata. Version history and application preferences stay in the local database.
+Enable **Preferencias → Respaldos** to keep the last seven daily ZIPs for the workspace. Store them somewhere private. The archives are unencrypted and the standalone canvas stays local.
 
-If a referenced attachment cannot be copied, Strand leaves the previous backup in place. The ZIP format accepts up to 10 MiB per Markdown file including metadata and 20 MiB per image.
+Use **Más → Copia de seguridad** to export the saved notes and their referenced attachments. Select the trash option to include deleted notes. The ZIP contains Markdown and metadata. Version history and application preferences stay in the local database.
+
+If a referenced attachment cannot be copied, Strand leaves the previous backup in place. The ZIP format accepts up to 10 MiB per Markdown file including metadata and 20 MiB per attachment.
 
 Use **Más → Importar notas → Archivo ZIP** to merge a copy into the current library. Existing note IDs are skipped, so importing an older ZIP will not overwrite current edits. Different IDs can share the same title. For Markdown entries without IDs, Strand compares the folder, title, content and trash status.
 

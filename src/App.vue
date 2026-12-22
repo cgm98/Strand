@@ -4,7 +4,15 @@
 // de estudio, además de
 // autoguardado con control de versión, atajos y diálogos.
 import { listen } from "@tauri-apps/api/event";
-import { Library, Mic, LockKeyhole, GitBranch, NotebookPen, Files } from "lucide-vue-next";
+import TasksDialog from "./components/TasksDialog.vue";
+import LiveEditor from "./components/editor/LiveEditor.vue";
+import { tasksFrom, updateTask, type Task } from "./lib/tasks";
+import { visualCards } from "./lib/visual";
+import SpacesDialog from "./components/SpacesDialog.vue";
+import CanvasDialog from "./components/CanvasDialog.vue";
+import { activeSpace } from "./lib/spaces";
+import { extensions } from "./lib/extensions";
+import { ListChecks, Columns2, X, Network, Focus, Layers, Library, FolderOpen, LockKeyhole, GitBranch, NotebookPen, Files } from "lucide-vue-next";
 import LibraryPanel from "./components/LibraryPanel.vue";
 import PanelDivider from "./components/PanelDivider.vue";
 import TemplateDialog from "./components/TemplateDialog.vue";
@@ -71,7 +79,23 @@ const showSidebar = ref(window.matchMedia("(min-width: 760px)").matches);
 const creatingNote = ref(false);
 const showAiCopilot = ref(false);
 const dialog = ref<
-  "" | "templates" | "media" | "git" | "lock" | "palette" | "search" | "trash" | "vault" | "import" | "storage" | "appearance" | "tags" | "preferences"
+  | ""
+  | "tasks"
+  | "canvas"
+  | "spaces"
+  | "templates"
+  | "media"
+  | "git"
+  | "lock"
+  | "palette"
+  | "search"
+  | "trash"
+  | "vault"
+  | "import"
+  | "storage"
+  | "appearance"
+  | "tags"
+  | "preferences"
 >("");
 const sidebar = ref<InstanceType<typeof Sidebar>>();
 
@@ -97,9 +121,11 @@ watch(
   },
 );
 const cards = computed(() => store.summaries.map((n) => describe(n, entries.value.get(n.id))));
+watch(cards, (value) => (visualCards.value = value), { immediate: true });
 const current = computed(() => (activeFileId.value ? store.notes[activeFileId.value] : undefined));
 const locked = computed(() => isProtected(current.value?.body ?? ""));
 function toggleLibrary() {
+  focused.value = false;
   library.panel = !library.panel;
   wide.value = library.panel && window.innerWidth < 950;
   if (wide.value) showSidebar.value = false;
@@ -394,11 +420,84 @@ async function deleteFolder(id: string) {
 }
 
 // ---------- Menú «Más» ----------
+const tasks = computed(() => tasksFrom(cards.value));
+async function saveTask(task: Task, line: string) {
+  const note = await store.ensureNote(task.id);
+  if (isProtected(note.body)) throw Error("Nota protegida");
+  updateContent(task.id, updateTask(note.body, task, line));
+  if (!(await persist(task.id))) throw Error("No se pudo guardar la tarea.");
+  await refreshIndex();
+}
+const reminded = new Set<string>();
+function remind() {
+  const due = tasks.value.filter((t) => !t.done && Date.parse(t.date) <= Date.now() && !reminded.has(t.id + t.index + t.date));
+  if (!due.length) return;
+  due.forEach((t) => reminded.add(t.id + t.index + t.date));
+  toast.info(due.length === 1 ? "Tarea vencida · " + due[0].label : due.length + " tareas vencidas");
+}
+let maintenance: ReturnType<typeof setInterval>;
+async function backup() {
+  if (!library.dailyBackup) return;
+  try {
+    library.lastBackup = await api.dailyBackup();
+  } catch (e) {
+    toast.error(message(e));
+  }
+}
+watch(() => library.dailyBackup, backup);
+const split = ref(false);
+const secondaryId = ref("");
+const secondary = computed(() => store.notes[secondaryId.value]);
+async function selectSecondary(id: string) {
+  secondaryId.value = id;
+  if (!id) return;
+  try {
+    await store.ensureNote(id);
+  } catch (e) {
+    toast.error(message(e));
+  }
+}
+function toggleSplit() {
+  split.value = !split.value;
+  if (split.value) {
+    focused.value = false;
+    wide.value = false;
+    if (window.innerWidth < 1100) {
+      showSidebar.value = false;
+      library.panel = false;
+    }
+    if (!secondaryId.value) void selectSecondary(tabs.value.find((t) => t.fileId !== activeFileId.value)?.fileId ?? "");
+  }
+}
+const focused = ref(false);
+function toggleSidebar() {
+  showSidebar.value = focused.value || !showSidebar.value;
+  focused.value = false;
+}
+function focusMode() {
+  focused.value = !focused.value;
+  wide.value = false;
+}
 const extraActions = [
+  {
+    id: "tasks",
+    label: "Mis tareas",
+    icon: ListChecks,
+    action: async () => {
+      if (await flushUnsaved()) {
+        await refreshIndex();
+        dialog.value = "tasks";
+      }
+    },
+  },
+  { id: "split", label: "Alternar vista dividida", icon: Columns2, action: toggleSplit },
+  { id: "canvas", label: "Lienzo y conexiones", icon: Network, action: () => (dialog.value = "canvas") },
+  { id: "spaces", label: "Espacios de trabajo", icon: Layers, action: () => (dialog.value = "spaces") },
+  { id: "focus", label: "Alternar concentración", icon: Focus, action: focusMode },
   { id: "library", label: "Biblioteca y vistas", icon: Library, action: toggleLibrary },
   { id: "templates", label: "Tipos y plantillas", icon: Files, action: () => (dialog.value = "templates") },
   { id: "quick", label: "Nota rápida", icon: NotebookPen, action: quick },
-  { id: "media", label: "Archivos y grabaciones", icon: Mic, action: () => media() },
+  { id: "media", label: "Archivos y grabaciones", icon: FolderOpen, action: () => media() },
   { id: "git", label: "Historial Git y GitHub", icon: GitBranch, action: () => noteDialog("git") },
   { id: "lock", label: "Proteger o desbloquear nota", icon: LockKeyhole, action: () => noteDialog("lock") },
 ];
@@ -425,7 +524,7 @@ function openMoreMenu(event: MouseEvent) {
 }
 
 // ---------- Paleta y atajos ----------
-const paletteActions: PaletteAction[] = [
+const paletteActions = computed<PaletteAction[]>(() => [
   { id: "new", label: "Nueva nota", hint: "Ctrl+N", icon: FilePlus },
   { id: "daily", label: "Nota diaria de hoy", icon: CalendarDays },
   { id: "search", label: "Buscar en el contenido", hint: "Ctrl+K", icon: Search },
@@ -433,9 +532,18 @@ const paletteActions: PaletteAction[] = [
   { id: "sidebar", label: "Mostrar u ocultar el explorador", hint: "Ctrl+\\", icon: PanelLeft },
   ...extraActions,
   ...menuActions,
-];
+  ...extensions.value.filter((x) => x.enabled).map((x) => ({ id: "ext:" + x.name, label: x.name, group: "Extensiones" })),
+]);
 
 function runAction(id: string) {
+  const extension = extensions.value.find((x) => x.enabled && id === "ext:" + x.name);
+  if (extension) {
+    const body = extension.text.replace(/{{fecha}}/g, new Date().toLocaleDateString()).replace(/{{hora}}/g, new Date().toLocaleTimeString());
+    if (extension.action === "create") void newFromDialog(extension.name, body);
+    else if (!current.value || locked.value) toast.info("Abre una nota sin proteger para añadir contenido.");
+    else insertMedia(body);
+    return;
+  }
   const extra = extraActions.find((a) => a.id === id);
   if (extra) {
     extra.action();
@@ -445,7 +553,7 @@ function runAction(id: string) {
   else if (id === "ai") showAiCopilot.value = true;
   else if (id === "daily") void createDailyNote();
   else if (id === "search") dialog.value = "search";
-  else if (id === "sidebar") showSidebar.value = !showSidebar.value;
+  else if (id === "sidebar") toggleSidebar();
   else {
     const entry = menuActions.find((item) => item.id === id);
     if (entry) dialog.value = entry.id;
@@ -469,10 +577,14 @@ function onKey(e: KeyboardEvent) {
   else if (key === "n" && e.shiftKey) quick();
   else if (key === "l" && e.shiftKey) toggleLibrary();
   else if (key === "n" && !e.shiftKey) void createFile();
-  else if (key === "s") activeFileId.value && void saveNow(activeFileId.value);
-  else if (key === "w") activeTabId.value && void closeTab(activeTabId.value);
-  else if (key === "\\") showSidebar.value = !showSidebar.value;
+  else if (key === "s") {
+    const right = e.target instanceof Element && e.target.closest(".second");
+    const id = right ? secondaryId.value : activeFileId.value;
+    if (id) void saveNow(id);
+  } else if (key === "w") activeTabId.value && void closeTab(activeTabId.value);
+  else if (key === "\\") toggleSidebar();
   else if (key === "f" && e.shiftKey) {
+    focused.value = false;
     showSidebar.value = true;
     void nextTick(() => sidebar.value?.focusFilter());
   } else return;
@@ -527,6 +639,31 @@ function onContextMenu(e: MouseEvent) {
 }
 
 // ---------- Ciclo de vida ----------
+let restoringTabs = false;
+function rememberTabs() {
+  if (restoringTabs) return;
+  library.session = library.restoreTabs ? tabs.value.map((t) => t.fileId) : [];
+  library.sessionActive = library.restoreTabs ? (activeFileId.value ?? "") : "";
+}
+watch([() => tabs.value.map((t) => t.fileId), activeFileId, () => library.restoreTabs], rememberTabs);
+async function restoreTabs() {
+  if (!library.restoreTabs || store.loadError || tabs.value.length) return;
+  restoringTabs = true;
+  const ids = new Set(store.summaries.map((n) => n.id));
+  try {
+    for (const id of library.session) {
+      if (!ids.has(id)) continue;
+      const next = openRequest + 1;
+      await openFile(id);
+      if (openRequest !== next) return;
+    }
+    const active = tabs.value.find((t) => t.fileId === library.sessionActive);
+    if (active) selectTab(active.id);
+  } finally {
+    restoringTabs = false;
+    rememberTabs();
+  }
+}
 let unlistenCapture: (() => void) | undefined;
 let unlistenClose: (() => void) | undefined;
 onMounted(async () => {
@@ -537,6 +674,17 @@ onMounted(async () => {
     .reload()
     .catch((e) => toast.warning(`No se pudo aplicar el tema: ${message(e)}`));
   await reloadAll();
+  await restoreTabs();
+  void backup();
+  let day = new Date().toDateString();
+  maintenance = setInterval(() => {
+    remind();
+    const today = new Date().toDateString();
+    if (day !== today) {
+      day = today;
+      void backup();
+    }
+  }, 30000);
   window.addEventListener("strand-media", onMedia);
   if ("__TAURI_INTERNALS__" in window) {
     unlistenCapture = await listen("capture-saved", () => void store.loadAll().catch((e) => toast.error(message(e))));
@@ -567,6 +715,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener("keydown", onKey);
   document.removeEventListener("contextmenu", onContextMenu);
+  clearInterval(maintenance);
   unlistenClose?.();
   unlistenCapture?.();
   clearTimeout(timer);
@@ -583,10 +732,10 @@ const noteCount = computed(() => store.summaries.length);
       <button
         type="button"
         class="icon-btn"
-        :aria-pressed="showSidebar"
+        :aria-pressed="showSidebar && !focused"
         aria-label="Mostrar explorador"
         title="Mostrar u ocultar el explorador (Ctrl+\)"
-        @click="showSidebar = !showSidebar"
+        @click="toggleSidebar"
       >
         <PanelLeft :size="16" aria-hidden="true" />
       </button>
@@ -594,7 +743,7 @@ const noteCount = computed(() => store.summaries.length);
         <Library :size="17" />
       </button>
       <button class="icon-btn" aria-label="Captura rápida" title="Nota rápida (Ctrl+Mayús+N)" @click="quick"><NotebookPen :size="17" /></button>
-      <span class="app-brand">
+      <button class="app-brand" :title="'Espacios de trabajo · ' + activeSpace.name" @click="dialog = 'spaces'">
         <svg class="app-logo" viewBox="0 0 512 512" width="20" height="20" aria-hidden="true">
           <rect width="512" height="512" rx="114" fill="#1C1B1A" />
           <path d="M150,362 Q210,310 262,258 T372,156" fill="none" stroke="#E2754A" stroke-opacity="0.5" stroke-width="16" stroke-linecap="round" />
@@ -602,8 +751,9 @@ const noteCount = computed(() => store.summaries.length);
           <circle cx="262" cy="258" r="38" fill="#E2754A" />
           <circle cx="150" cy="362" r="46" fill="#F7F5F2" />
         </svg>
-        <span class="app-title">Strand</span>
-      </span>
+        <span class="app-title">{{ activeSpace.id === "main" ? "Strand" : activeSpace.name }}</span><Layers :size="14" />
+      </button>
+      <button v-if="focused" class="icon-btn" title="Salir de concentración" @click="focusMode"><Focus :size="16" /></button>
       <span class="app-count">{{ noteCount }} notas</span>
       <div class="app-actions">
         <button type="button" aria-label="Copiloto IA" class="header-btn ai-header-btn" title="Abrir copiloto de estudio" @click="showAiCopilot = true">
@@ -628,7 +778,7 @@ const noteCount = computed(() => store.summaries.length);
 
     <div class="app-main" :style="{ '--tree-width': library.tree + 'px' }">
       <Sidebar
-        v-show="showSidebar && !wide"
+        v-show="showSidebar && !wide && !focused"
         ref="sidebar"
         :files="store.files"
         :folders="store.folderItems"
@@ -646,9 +796,9 @@ const noteCount = computed(() => store.summaries.length);
         @move-note="moveNote"
         @trash-note="trashNote"
       />
-      <PanelDivider v-if="showSidebar && !wide" v-model="library.tree" :min="220" :max="390" label="Ancho del explorador" />
+      <PanelDivider v-if="showSidebar && !wide && !focused" v-model="library.tree" :min="220" :max="390" label="Ancho del explorador" />
       <LibraryPanel
-        v-if="library.panel"
+        v-if="library.panel && !focused"
         :cards="cards"
         :wide="wide"
         :active="activeFileId"
@@ -657,7 +807,7 @@ const noteCount = computed(() => store.summaries.length);
         @close="toggleLibrary"
         @create="dialog = 'templates'"
       />
-      <PanelDivider v-if="library.panel && !wide" v-model="library.width" :min="240" :max="480" label="Ancho de biblioteca" />
+      <PanelDivider v-if="library.panel && !wide && !focused" v-model="library.width" :min="240" :max="480" label="Ancho de biblioteca" />
       <main v-show="!wide" class="app-content">
         <MarkdownEditor
           :cards="cards"
@@ -684,8 +834,58 @@ const noteCount = computed(() => store.summaries.length);
           @notify="(type, text) => toast.show(text, type)"
         />
       </main>
+      <aside v-if="split && !focused && !wide" class="second">
+        <div class="second-tools">
+          <select class="field" :value="secondaryId" aria-label="Segunda nota" @change="selectSecondary(($event.target as HTMLSelectElement).value)">
+            <option value="">Elegir segunda nota…</option>
+            <option v-for="n in store.summaries" :key="n.id" :value="n.id">{{ n.title }}</option>
+          </select>
+          <button class="icon-btn" title="Cerrar vista dividida" @click="split = false"><X :size="16" /></button>
+        </div>
+        <div class="second-content">
+          <p v-if="secondaryId === activeFileId">Elige una nota diferente para comparar.</p>
+          <p v-else-if="secondary && isProtected(secondary.body)">Nota protegida</p>
+          <LiveEditor
+            v-else-if="secondary && store.summaries.some((n) => n.id === secondaryId)"
+            :key="secondaryId"
+            :file-id="secondaryId"
+            :content="secondary.body"
+            :files="store.files"
+            :folders="store.folderItems"
+            :open-file-ids="[secondaryId]"
+            @change="updateContent"
+            @wiki-link-click="wikiLinkClick"
+            @notify="(type, text) => toast.show(text, type)"
+          />
+        </div>
+      </aside>
     </div>
 
+    <TasksDialog
+      v-if="dialog === 'tasks'"
+      :tasks="tasks"
+      :save="saveTask"
+      @open="
+        (id) => {
+          dialog = '';
+          void openFile(id);
+        }
+      "
+      @close="dialog = ''"
+    />
+    <SpacesDialog v-if="dialog === 'spaces'" :flush="flushUnsaved" @close="dialog = ''" />
+    <CanvasDialog
+      v-if="dialog === 'canvas'"
+      :cards="cards"
+      :active="activeFileId"
+      @open="
+        (id) => {
+          dialog = '';
+          void openFile(id);
+        }
+      "
+      @close="dialog = ''"
+    />
     <CommandPalette
       v-if="dialog === 'palette'"
       :files="store.files"
@@ -788,6 +988,10 @@ const noteCount = computed(() => store.summaries.length);
   border-radius: 4px;
 }
 .app-title {
+  max-width: 120px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -834,6 +1038,34 @@ const noteCount = computed(() => store.summaries.length);
   flex: 1;
   display: flex;
   min-height: 0;
+}
+.second {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+.second-content {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+}
+.second-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.second-tools select {
+  min-width: 0;
+  flex: 1;
+}
+@media print {
+  .second {
+    display: none;
+  }
 }
 .app-content {
   flex: 1;

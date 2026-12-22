@@ -5,12 +5,15 @@ pub mod db;
 pub mod error;
 mod mcp_clients;
 mod library;
+mod spaces;
+mod local_tools;
 mod github;
 mod protection;
 pub mod models;
 pub mod repo;
 mod util;
 mod vault;
+mod visual;
 
 use std::sync::{Arc, Mutex};
 
@@ -29,7 +32,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // ~/.local/share/io.github.cgm98.strand (o la ruta del sandbox en Flatpak)
-            let data_dir = app.path().app_data_dir()?;
+            let data_dir = spaces::active(&app.path().app_data_dir()?)?;
             let attachments_dir = data_dir.join("attachments");
             std::fs::create_dir_all(&attachments_dir)?;
             let db_path = data_dir.join("notas.db");
@@ -42,6 +45,8 @@ pub fn run() {
             attachments::serve(&state.attachments_dir, request.uri().path())
         })
         .invoke_handler(tauri::generate_handler![
+            spaces::daily_backup, spaces::spaces, spaces::create_space, spaces::switch_space,
+            local_tools::semantic_search, local_tools::transcribe,
             library::library_entries,library::media_bytes,library::list_media,library::media_text,
             library::open_capture,library::capture_shortcut,library::note_git,
             github::github_verify,github::github_publish,
@@ -78,6 +83,7 @@ pub fn run() {
             commands::purge_trash_batch,
             commands::empty_trash,
             commands::save_attachment,
+            visual::export_visual,
             commands::prune_orphan_attachments,
             commands::export_vault,
             commands::import_vault,

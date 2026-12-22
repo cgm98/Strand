@@ -4,7 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { emitTo } from "@tauri-apps/api/event";
 import { api, errorMessage } from "../lib/api";
 import { uploadImages, serializeImage } from "../lib/images";
-const key = "strand.capture.draft";
+import { spaceKey } from "../lib/spaces";
+const key = spaceKey("strand.capture.draft");
 const body = ref(localStorage.getItem(key) || "");
 const busy = ref(false),
   message = ref(""),

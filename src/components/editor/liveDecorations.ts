@@ -4,6 +4,8 @@ import { StateField, StateEffect, Transaction, type EditorState, type Range } fr
 import { EditorView, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
+import { defineAsyncComponent } from "vue";
+import { visualType } from "../../lib/visual";
 import LayoutBlock from "./LayoutBlock.vue";
 import { footnoteLinks } from "./footnotes";
 import MermaidRenderer from "../MermaidRenderer.vue";
@@ -21,6 +23,7 @@ import type { CalloutKind } from "./calloutIcons";
 import { readCallout } from "../../lib/callouts";
 import { parseImage } from "../../lib/images";
 
+const VisualBlock = defineAsyncComponent(() => import("../visual/VisualBlock.vue"));
 export const liveModeEffect = StateEffect.define<boolean>();
 export const focusEffect = StateEffect.define<boolean>();
 const headerEls = new WeakMap<HTMLElement, HTMLElement>();
@@ -98,24 +101,30 @@ class PreviewWidget extends WidgetType {
       view.dispatch({ selection: { anchor: previewMeta.get(dom)!.from }, scrollIntoView: true });
       view.focus();
     };
-    const remove = () => removeBlock(view, previewMeta.get(dom)!.from, this.source.length);
+    const remove = () => {
+      const meta = previewMeta.get(dom);
+      if (meta) removeBlock(view, meta.from, meta.source.length);
+    };
     if (this.kind === "mermaid") {
       // MermaidRenderer trae su propia cabecera (Ampliar, Copiar, Editar, Eliminar):
       // ningún botón aparte, igual que si fuera un bloque de código normal.
       mountWidget(dom, MermaidRenderer, { code: this.code, onEdit: reveal, onRemove: remove });
       return dom;
     }
-    if (this.kind === "columns" || this.kind === "gallery") {
+    if (this.kind === "visual" || this.kind === "columns" || this.kind === "gallery") {
       dom.className = "cm-live-preview";
-      mountWidget(dom, LayoutBlock, {
-        kind: this.kind,
+      mountWidget(dom, this.kind === "visual" ? VisualBlock : LayoutBlock, {
+        kind: this.kind === "visual" ? visualType(this.source.split("\n", 1)[0].replace(/^\s*[`~]+/, "")) : this.kind,
         content: this.code,
         onRemove: remove,
-        onUpdate: (source: string) => {
+        onUpdate: (source: string, preserve = false) => {
           const meta = previewMeta.get(dom);
-          if (!meta) return;
+          if (!meta || meta.source === source) return;
+          const to = meta.from + meta.source.length;
+          // Mantén la cámara y el historial de la pizarra durante sus propias ediciones.
+          if (preserve) meta.source = source;
           view.dispatch({
-            changes: { from: meta.from, to: meta.from + meta.source.length, insert: source.split("\n").join(view.state.lineBreak) },
+            changes: { from: meta.from, to, insert: source.split("\n").join(view.state.lineBreak) },
             annotations: isolateHistory.of("full"),
           });
         },
@@ -333,7 +342,7 @@ function build(state: EditorState, focused: boolean, enabled = true): Decoration
       }
       continue;
     }
-    if (block.kind === "columns" || block.kind === "gallery") {
+    if (block.kind === "visual" || block.kind === "columns" || block.kind === "gallery") {
       add(block.from, block.to, Decoration.replace({ block: true, widget: new PreviewWidget(block.source, block.from, block.kind, block.code) }));
       hidden.push([block.from, block.to]);
       continue;

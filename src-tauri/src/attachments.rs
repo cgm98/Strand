@@ -27,6 +27,12 @@ pub static BODY_REF: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"\]\(attachments/([A-Za-z0-9][A-Za-z0-9._-]*)((?:\s+"[^"\n]*")?\))"#).unwrap()
 });
 
+// Ruta corta admitida por strand-3d. Los bloques creados con el selector
+// utilizan enlaces Markdown ordinarios y ya pasan por BODY_REF.
+pub static MODEL_REF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^([ \t]*model:[ \t]*["']?)(?:attachments|(?:\.\./)*_attachments)/([A-Za-z0-9][A-Za-z0-9._-]{0,145}\.(?i:glb|gltf|obj|fbx|ply|stl))(["']?[ \t]*(?:#.*)?\r?)$"#).unwrap()
+});
+
 // Ruta de una portada YAML de primer nivel. Limitar la búsqueda a la
 // cabecera para que un ejemplo de código no se convierta en un adjunto.
 static COVER: LazyLock<Regex> = LazyLock::new(|| {
@@ -54,6 +60,7 @@ fn collect_refs(body: &str, out: &mut HashSet<String>) {
     if let Some((_, name)) = cover_ref(body) {
         out.insert(name.to_string());
     }
+    out.extend(MODEL_REF.captures_iter(body).map(|c| c[2].to_owned()));
     for c in BODY_REF.captures_iter(body) {
         out.insert(c[1].to_string());
     }
@@ -114,7 +121,7 @@ pub fn sniff_ext(bytes: &[u8]) -> Option<&'static str> {
     } else if bytes.starts_with(b"\x1a\x45\xdf\xa3") {
         Some("webm")
     } else if bytes.get(4..8) == Some(b"ftyp") {
-        Some("m4a")
+        if bytes.windows(4).any(|w| w == b"vide") { Some("mp4") } else { Some("m4a") }
     } else if bytes.get(8..12) == Some(b"WAVE") && bytes.starts_with(b"RIFF") {
         Some("wav")
     } else if bytes.starts_with(b"ID3") || bytes.starts_with(&[0xff,0xfb]) {
@@ -130,12 +137,22 @@ pub fn sniff_ext(bytes: &[u8]) -> Option<&'static str> {
     } else {
         let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]).to_lowercase();
         let head = head.trim_start_matches('\u{feff}').trim_start();
-        (head.starts_with("<svg") || (head.starts_with("<?xml") && head.contains("<svg"))).then_some("svg")
+        (head.starts_with("<svg") || (head.starts_with("<?xml") && head.contains("<svg")))
+            .then_some("svg")
+            .or_else(|| crate::visual::model_format(bytes))
     }
 }
 
 pub fn mime_for(name: &str) -> &'static str {
     match name.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+        Some("mp4") => "video/mp4",
+        Some("webm") if name.ends_with(".video.webm") => "video/webm",
+        Some("glb") => "model/gltf-binary",
+        Some("gltf") => "model/gltf+json",
+        Some("obj") => "model/obj",
+        Some("stl") => "model/stl",
+        Some("fbx") => "model/fbx",
+        Some("ply") => "model/ply",
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
@@ -169,14 +186,19 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
 /// Guarda una imagen y devuelve su nombre (`img-<uuid>.<ext>`).
 pub fn save(dir: &Path, bytes: &[u8]) -> AppResult<String> {
     if bytes.is_empty() {
-        return Err(AppError::validation("La imagen está vacía"));
+        return Err(AppError::validation("El archivo está vacío"));
     }
     if bytes.len() > MAX_BYTES {
         return Err(AppError::validation("El archivo supera el máximo de 20 MB"));
     }
     let ext = sniff_ext(bytes)
-        .ok_or_else(|| AppError::validation("Formato no admitido. Elige una imagen, un PDF o un audio compatible."))?;
+        .ok_or_else(|| AppError::validation("Formato no admitido. Elige una imagen, un PDF, audio, vídeo o modelo 3D compatible."))?;
     fs::create_dir_all(dir)?;
+    let ext = if ext == "webm"
+        && bytes[..bytes.len().min(65536)].windows(4).any(|w| w == b"V_VP" || w == b"V_AV")
+    {
+        "video.webm"
+    } else { ext };
     let name = format!("img-{}.{ext}", new_id());
     write_atomic(&dir.join(&name), bytes)?;
     Ok(name)
@@ -237,6 +259,16 @@ mod tests {
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0000";
+
+    #[test]
+    fn video_and_audio_webm_keep_standard_extension() {
+        let folder = tempfile::tempdir().unwrap();
+        let video = save(folder.path(), b"\x1a\x45\xdf\xa3V_VP9").unwrap();
+        let audio = save(folder.path(), b"\x1a\x45\xdf\xa3A_OPUS").unwrap();
+        assert!(video.ends_with(".webm"));
+        assert_eq!(mime_for(&video), "video/webm");
+        assert_eq!(mime_for(&audio), "audio/webm");
+    }
 
     #[test]
     fn rejects_unknown_and_traversal() {

@@ -3,14 +3,15 @@
 // y el resto de la página queda inerte para lectores de pantalla.
 // Se monta con v-if: al desmontarse, el diálogo desaparece.
 import { onBeforeUnmount, onMounted, ref, useId } from "vue";
-import { X } from "lucide-vue-next";
+import { X, Maximize2, Minimize2 } from "lucide-vue-next";
 
-withDefaults(defineProps<{ title: string; size?: "sm" | "md" | "lg"; placement?: "center" | "top" }>(), {
+withDefaults(defineProps<{ title: string; expandable?: boolean; size?: "sm" | "md" | "lg"; placement?: "center" | "top" }>(), {
   size: "md",
   placement: "center",
 });
 const emit = defineEmits<{ (e: "close"): void; (e: "keydown", event: KeyboardEvent): void }>();
 const dialog = ref<HTMLDialogElement>();
+const expanded = ref(false);
 const titleId = useId();
 // Devolver el foco a donde estaba al cerrar (WebKitGTK no siempre lo hace solo).
 const previous = document.activeElement as HTMLElement | null;
@@ -27,7 +28,7 @@ onBeforeUnmount(() => {
     <dialog
       ref="dialog"
       class="modal"
-      :class="[`modal-${size}`, `modal-${placement}`]"
+      :class="[`modal-${size}`, `modal-${placement}`, { 'modal-expandable': expandable, 'modal-expanded': expanded }]"
       :aria-labelledby="titleId"
       @keydown="emit('keydown', $event)"
       @cancel.prevent="emit('close')"
@@ -36,6 +37,16 @@ onBeforeUnmount(() => {
       <div class="modal-card">
         <header class="modal-header">
           <h2 :id="titleId">{{ title }}</h2>
+          <button
+            v-if="expandable"
+            class="icon-btn"
+            type="button"
+            :aria-label="expanded ? 'Restaurar tamaño' : 'Expandir'"
+            :title="expanded ? 'Restaurar tamaño' : 'Expandir'"
+            @click="expanded = !expanded"
+          >
+            <component :is="expanded ? Minimize2 : Maximize2" :size="16" />
+          </button>
           <button type="button" class="icon-btn" aria-label="Cerrar" @click="emit('close')"><X :size="16" aria-hidden="true" /></button>
         </header>
         <div class="modal-body"><slot /></div>
@@ -80,6 +91,22 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   box-shadow: var(--shadow);
   overflow: hidden;
+}
+.modal-expandable .modal-card {
+  width: min(1180px, 94vw);
+  height: min(840px, 88vh);
+}
+.modal-expanded .modal-card {
+  width: calc(100vw - 32px);
+  height: calc(100vh - 32px);
+}
+.modal-expandable .modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.modal-expandable .modal-header h2 {
+  margin-right: auto;
 }
 .modal-top .modal-card {
   max-height: 76vh;

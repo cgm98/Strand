@@ -20,6 +20,7 @@ pub struct Entry {
     linked: bool,
     done: usize,
     pending: usize,
+    tasks: Vec<(usize, String)>,
     code: bool,
     files: Vec<String>,
 }
@@ -39,14 +40,16 @@ fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
         if let Some((_, name)) = attachments::cover_ref(&body) {
             files.push(name.to_owned());
         }
+        files.extend(attachments::MODEL_REF.captures_iter(&body).map(|c| c[2].to_owned()));
         files.sort();
         files.dedup();
         let mut pending = 0;
         let mut done = 0;
         let mut fence = None;
         let mut code = false;
-        for line in body.lines() {
-            let line = line.trim_start();
+        let mut tasks = vec![];
+        for (index, raw) in body.lines().enumerate() {
+            let line = raw.trim_start();
             if line.starts_with("```") || line.starts_with("~~~") {
                 let marker = &line[..3];
                 if fence == Some(marker) {
@@ -62,9 +65,11 @@ fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
             }
             if let Some(task) = line.strip_prefix(['-', '+', '*']).map(str::trim_start) {
                 if task.starts_with("[ ]") {
+                    tasks.push((index, raw.to_owned()));
                     pending += 1
                 }
                 if task.starts_with("[x]") || task.starts_with("[X]") {
+                    tasks.push((index, raw.to_owned()));
                     done += 1
                 }
             }
@@ -77,6 +82,7 @@ fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
             linked: row.get(3)?,
             done,
             pending,
+            tasks,
             code,
             files,
         });
@@ -301,6 +307,7 @@ mod tests {
         )
         .unwrap();
         let items = entries(&db).unwrap();
+        assert_eq!(items[0].tasks.len(), 2);
         assert_eq!((items[0].pending, items[0].done), (1, 1));
     }
 }

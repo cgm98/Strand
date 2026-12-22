@@ -1,3 +1,4 @@
+import { visualType } from "../../lib/visual";
 import { layoutType } from "../../lib/layouts";
 import { inlineMathRanges, parseMarkdown } from "../../lib/markdown";
 import { EditorState, type Text } from "@codemirror/state";
@@ -6,7 +7,7 @@ export interface PreviewBlock {
   from: number;
   to: number;
   source: string;
-  kind: "mermaid" | "table" | "math" | "code" | "rule" | "properties" | "columns" | "gallery";
+  kind: "visual" | "mermaid" | "table" | "math" | "code" | "rule" | "properties" | "columns" | "gallery";
   code?: string;
 }
 // Positions always refer to the original text, never a reserialized document.
@@ -20,25 +21,27 @@ export function previewBlocks(source: string): PreviewBlock[] {
     if (!token.map) continue;
     const [start, end] = token.map;
     const kind: PreviewBlock["kind"] | null =
-      token.type === "strand_properties"
-        ? "properties"
-        : token.type === "fence" && layoutType(token.info)
-          ? layoutType(token.info)
-          : token.type === "table_open"
-            ? "table"
-            : token.type === "note_math_block"
-              ? "math"
-              : token.type === "hr"
-                ? "rule"
-                : token.type === "code_block"
-                  ? "code"
-                  : token.type === "fence"
-                    ? token.info.trim().split(/\s+/)[0].toLowerCase() === "mermaid"
-                      ? "mermaid"
-                      : ["math", "latex", "tex"].includes(token.info.trim().split(/\s+/)[0].toLowerCase())
-                        ? "math"
-                        : "code"
-                    : null;
+      token.level === 0 && token.type === "fence" && visualType(token.info)
+        ? "visual"
+        : token.type === "strand_properties"
+          ? "properties"
+          : token.type === "fence" && layoutType(token.info)
+            ? layoutType(token.info)
+            : token.type === "table_open"
+              ? "table"
+              : token.type === "note_math_block"
+                ? "math"
+                : token.type === "hr"
+                  ? "rule"
+                  : token.type === "code_block"
+                    ? "code"
+                    : token.type === "fence"
+                      ? token.info.trim().split(/\s+/)[0].toLowerCase() === "mermaid"
+                        ? "mermaid"
+                        : ["math", "latex", "tex"].includes(token.info.trim().split(/\s+/)[0].toLowerCase())
+                          ? "math"
+                          : "code"
+                      : null;
     if (!kind) continue;
     // `code`/`rule` anidados (en listas o citas) ya quedan resaltados por el árbol de
     // sintaxis de CodeMirror (ver liveDecorations). Tabla/math/mermaid no tienen ese

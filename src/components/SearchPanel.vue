@@ -11,6 +11,8 @@ import type { FolderItem } from "../types";
 const props = defineProps<{ folders: FolderItem[]; initialQuery?: string }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "selectFile", id: string): void }>();
 
+const semantic = ref(false);
+const submitted = ref(false);
 const query = ref(props.initialQuery ?? "");
 const hits = ref<SearchHit[]>([]);
 const loading = ref(false);
@@ -30,7 +32,7 @@ async function run(q: string) {
   loading.value = true;
   error.value = "";
   try {
-    const result = await api.searchNotes(q, 50);
+    const result = semantic.value ? await api.semanticSearch(q) : await api.searchNotes(q, 50);
     if (current !== request) return;
     hits.value = result;
     activeIndex.value = 0;
@@ -41,13 +43,14 @@ async function run(q: string) {
   }
 }
 
-watch(query, (q) => {
+watch([query, semantic], ([q]) => {
+  submitted.value = false;
   clearTimeout(timer);
   ++request;
   hits.value = [];
   activeIndex.value = 0;
   error.value = "";
-  loading.value = !!q.trim();
+  loading.value = !semantic.value && !!q.trim();
   if (!loading.value) return;
   timer = setTimeout(() => void run(q), 180);
 });
@@ -63,6 +66,11 @@ function choose(hit: SearchHit | undefined) {
   emit("close");
 }
 
+function submit() {
+  if (loading.value || !query.value.trim()) return;
+  submitted.value = true;
+  void run(query.value);
+}
 function onKey(e: KeyboardEvent) {
   if (e.isComposing) return;
   const n = hits.value.length;
@@ -72,7 +80,8 @@ function onKey(e: KeyboardEvent) {
     void nextTick(() => document.getElementById(`hit-${activeIndex.value}`)?.scrollIntoView({ block: "nearest" }));
   } else if (e.key === "Enter") {
     e.preventDefault();
-    choose(hits.value[activeIndex.value]);
+    if (semantic.value && !hits.value.length) submit();
+    else choose(hits.value[activeIndex.value]);
   }
 }
 
@@ -87,6 +96,29 @@ onMounted(() => {
 
 <template>
   <Modal title="Buscar en las notas" size="lg" placement="top" @close="emit('close')">
+    <div class="modes">
+      <button
+        class="btn"
+        :class="{ primary: !semantic }"
+        @click="
+          semantic = false;
+          input?.focus();
+        "
+      >
+        Texto
+      </button>
+      <button
+        class="btn"
+        :class="{ primary: semantic }"
+        @click="
+          semantic = true;
+          input?.focus();
+        "
+      >
+        Por significado
+      </button>
+      <button v-if="semantic" class="btn" :disabled="loading || !query.trim()" @click="submit">Buscar</button>
+    </div>
     <input
       ref="input"
       v-model="query"
@@ -98,12 +130,13 @@ onMounted(() => {
       aria-expanded="true"
       aria-autocomplete="list"
       :aria-activedescendant="hits.length ? `hit-${activeIndex}` : undefined"
-      placeholder="Palabras del título o del contenido…"
+      :placeholder="semantic ? 'Describe lo que recuerdas y pulsa Intro…' : 'Palabras del título o del contenido…'"
       @keydown="onKey"
     />
     <p class="search-status" role="status">
-      <template v-if="loading">Buscando…</template>
+      <template v-if="loading">{{ semantic ? "Analizando las notas con Ollama local…" : "Buscando…" }}</template>
       <template v-else-if="error">{{ error }}</template>
+      <template v-else-if="semantic && !submitted">Ollama local · embeddinggemma. Se omiten notas protegidas. La primera consulta puede tardar.</template>
       <template v-else-if="query.trim()">{{ hits.length }} resultado{{ hits.length === 1 ? "" : "s" }}</template>
       <template v-else>Busca sin preocuparte por tildes ni mayúsculas; «tau» encuentra «Tauri».</template>
     </p>
@@ -126,6 +159,12 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.modes {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
 .search-input {
   min-height: 2.4rem;
   font-size: 15px;

@@ -23,6 +23,7 @@ fn encrypt(body: &str, password: &str) -> AppResult<String> {
         .captures_iter(body)
         .map(|c| c[1].to_owned())
         .collect();
+    names.extend(attachments::MODEL_REF.captures_iter(body).map(|c| c[2].to_owned()));
     if let Some((_, cover)) = attachments::cover_ref(body) {
         names.push(cover.to_owned())
     }

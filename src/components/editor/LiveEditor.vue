@@ -12,6 +12,8 @@ import { EditorView, keymap, drawSelection, placeholder, highlightActiveLine } f
 import { isolateHistory, history, historyKeymap, defaultKeymap, indentWithTab, undo, redo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
 import { type LucideIcon, Columns2, Images, Superscript, GripVertical, ArrowUp, ArrowDown, CopyPlus } from "lucide-vue-next";
+import { Box, ChartColumn, ChartSpline, MapPin, CalendarRange, PenTool, PanelsTopLeft, AudioLines } from "lucide-vue-next";
+import { visualSource, presets, visualTitles, type Visual } from "../../lib/visual";
 import { layoutSource } from "../../lib/layouts";
 import { footnoteChange } from "./footnotes";
 import { documentBlocks, selectedBlocks, blockChange } from "./blockActions";
@@ -149,6 +151,24 @@ function footnote(editor: EditorView) {
   editor.dispatch(footnoteChange(editor.state));
   editor.focus();
 }
+const visualCommands: SlashCommand[] = (
+  [
+    ["chart", ChartColumn, "Barras, líneas, sectores y dispersión", "grafico echarts datos"],
+    ["dashboard", PanelsTopLeft, "Agrupar propiedades de notas", "dashboard panel propiedades"],
+    ["3d", Box, "GLB, glTF, OBJ, STL, FBX o PLY", "3d modelo render"],
+    ["plot", ChartSpline, "Curvas y superficies interactivas", "matematica funcion superficie 2d 3d vectores fisica"],
+    ["map", MapPin, "Coordenadas y rutas sin conexión", "mapa mundo coordenadas"],
+    ["timeline", CalendarRange, "Eventos por fecha", "tiempo cronologia eventos"],
+    ["board", PenTool, "Dibujo, formas y texto", "pizarra canvas dibujo"],
+    ["media", AudioLines, "Audio, vídeo o PDF", "audio video pdf multimedia"],
+  ] as [Visual, LucideIcon, string, string][]
+).map(([kind, icon, detail, keywords]) => ({
+  icon,
+  detail,
+  keywords,
+  label: visualTitles[kind],
+  run: (v) => insertBlock(v, visualSource(kind, presets[kind]) + "\n\n"),
+}));
 const slashCommands: SlashCommand[] = [
   { icon: Type, label: "Texto", detail: "Párrafo normal", keywords: "texto parrafo p", run: block("paragraph") },
   { icon: Heading1, label: "Título 1", detail: "Encabezado grande", keywords: "titulo h1 encabezado", run: block("h1") },
@@ -167,6 +187,7 @@ const slashCommands: SlashCommand[] = [
   })),
   { icon: Columns2, label: "Columnas", detail: "Dos columnas de Markdown", keywords: "columnas layout", run: columns },
   { icon: Images, label: "Galería", detail: "Selecciona varias imágenes", keywords: "galeria imagenes fotos", run: () => void pickImages(true) },
+  ...visualCommands,
   { icon: Superscript, label: "Nota al pie", detail: "Referencia y definición", keywords: "pie footnote referencia", run: footnote },
   { icon: ImagePlus, label: "Imagen", detail: "Desde un archivo", keywords: "imagen foto img", run: () => void pickImages() },
   { icon: Table2, label: "Tabla", detail: "Tabla editable", keywords: "tabla table", run: (v) => insertTemplate(v, "table") },

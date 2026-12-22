@@ -1,9 +1,20 @@
+import { spaceKey } from "./spaces";
 import { reactive, watch } from "vue";
 import { frontmatter } from "./frontmatter";
 import { plainHeading } from "./outline";
 import { parseImage } from "./images";
 import type { NoteSummary } from "./api";
-export type Entry = { id: string; excerpt: string; tags: string[]; linked: boolean; done: number; pending: number; code: boolean; files: string[] };
+export type Entry = {
+  id: string;
+  excerpt: string;
+  tags: string[];
+  linked: boolean;
+  done: number;
+  pending: number;
+  tasks?: [number, string][];
+  code: boolean;
+  files: string[];
+};
 export const protectedPrefix = "STRAND-AGE-1\n";
 export const isProtected = (body: string) => body.startsWith(protectedPrefix);
 export const layouts = ["Lista", "Galería", "Tabla", "Tablero", "Calendario"] as const;
@@ -35,6 +46,12 @@ export type Filter = ReturnType<typeof emptyFilter>;
 export type Field = { name: string; type: string; options: string };
 export type Template = { name: string; icon: string; body: string; fields: Field[] };
 const defaults = {
+  restoreTabs: false,
+  session: [] as string[],
+  sessionActive: "",
+  dailyBackup: false,
+  lastBackup: "",
+  whisperModel: "",
   github: null as import("./api").GithubTarget | null,
   panel: false,
   width: 302,
@@ -76,7 +93,7 @@ const defaults = {
 };
 let saved: Partial<typeof defaults> = {};
 try {
-  saved = JSON.parse(localStorage.getItem("strand.library.1") || "{}");
+  saved = JSON.parse(localStorage.getItem(spaceKey("strand.library.1")) || "{}");
 } catch {
   /* Perfil nuevo */
 }
@@ -85,7 +102,7 @@ watch(
   library,
   () => {
     try {
-      localStorage.setItem("strand.library.1", JSON.stringify(library));
+      localStorage.setItem(spaceKey("strand.library.1"), JSON.stringify(library));
     } catch {
       /* almacenamiento desactivado */
     }
