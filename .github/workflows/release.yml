@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: ubuntu-latest
-            args: ""
+          # - platform: ubuntu-latest
+          #   args: ""
           - platform: macos-latest
             # Build universal: corre tanto en Mac Intel como Apple Silicon.
             args: "--target universal-apple-darwin"
@@ -26,11 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Dependencias de sistema de Tauri (Linux)
-        if: matrix.platform == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      # - name: Dependencias de sistema de Tauri (Linux)
+      #   if: matrix.platform == 'ubuntu-latest'
+      #   run: |
+      #     sudo apt-get update
+      #     sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Rust estable
         uses: dtolnay/rust-toolchain@stable
@@ -76,6 +76,6 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
-      - name: Verificar protecciones del ejecutable Linux
-        if: matrix.platform == 'ubuntu-latest'
-        run: bash scripts/check-linux-hardening.sh src-tauri/target/release/strand
+      # - name: Verificar protecciones del ejecutable Linux
+      #   if: matrix.platform == 'ubuntu-latest'
+      #   run: bash scripts/check-linux-hardening.sh src-tauri/target/release/strand
