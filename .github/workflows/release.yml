@@ -8,6 +8,8 @@ on:
 
 jobs:
   release:
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -17,6 +19,8 @@ jobs:
           - platform: macos-latest
             # Build universal: corre tanto en Mac Intel como Apple Silicon.
             args: "--target universal-apple-darwin"
+          - platform: windows-latest
+            args: ""
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -51,8 +55,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Strand ${{ github.ref_name }}"
+          tauriScript: bun run tauri
+          tagName: ${{ github.event_name == 'workflow_dispatch' && 'v__VERSION__' || github.ref_name }}
+          releaseName: ${{ github.event_name == 'workflow_dispatch' && 'Strand v__VERSION__' || format('Strand {0}', github.ref_name) }}
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
