@@ -16,9 +16,9 @@ jobs:
         include:
           # - platform: ubuntu-latest
           #   args: ""
-          - platform: macos-latest
-            # Build universal: corre tanto en Mac Intel como Apple Silicon.
-            args: "--target universal-apple-darwin"
+          # - platform: macos-latest
+          #   # Build universal: corre tanto en Mac Intel como Apple Silicon.
+          #   args: "--target universal-apple-darwin"
           - platform: windows-latest
             args: ""
 
@@ -35,9 +35,9 @@ jobs:
       - name: Rust estable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Targets de macOS (build universal Intel + Apple Silicon)
-        if: matrix.platform == 'macos-latest'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # - name: Targets de macOS (build universal Intel + Apple Silicon)
+      #   if: matrix.platform == 'macos-latest'
+      #   run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Cache de cargo
         uses: Swatinem/rust-cache@v2
@@ -52,17 +52,17 @@ jobs:
 
       # Tauri solo ejecuta `lipo` sobre el binario principal (`strand`), pero el
       # bundler de macOS copia todos los `[[bin]]` del crate (incluido `strand-mcp`).
-      - name: Compilar strand-mcp universal (macOS)
-        if: matrix.platform == 'macos-latest'
-        run: |
-          bun run build
-          cargo build --manifest-path src-tauri/Cargo.toml --locked --release --bin strand-mcp --target aarch64-apple-darwin
-          cargo build --manifest-path src-tauri/Cargo.toml --locked --release --bin strand-mcp --target x86_64-apple-darwin
-          mkdir -p src-tauri/target/universal-apple-darwin/release
-          lipo -create \
-            src-tauri/target/aarch64-apple-darwin/release/strand-mcp \
-            src-tauri/target/x86_64-apple-darwin/release/strand-mcp \
-            -output src-tauri/target/universal-apple-darwin/release/strand-mcp
+      # - name: Compilar strand-mcp universal (macOS)
+      #   if: matrix.platform == 'macos-latest'
+      #   run: |
+      #     bun run build
+      #     cargo build --manifest-path src-tauri/Cargo.toml --locked --release --bin strand-mcp --target aarch64-apple-darwin
+      #     cargo build --manifest-path src-tauri/Cargo.toml --locked --release --bin strand-mcp --target x86_64-apple-darwin
+      #     mkdir -p src-tauri/target/universal-apple-darwin/release
+      #     lipo -create \
+      #       src-tauri/target/aarch64-apple-darwin/release/strand-mcp \
+      #       src-tauri/target/x86_64-apple-darwin/release/strand-mcp \
+      #       -output src-tauri/target/universal-apple-darwin/release/strand-mcp
 
       - name: Build y publicación (tauri-action)
         uses: tauri-apps/tauri-action@v0
