@@ -16,7 +16,7 @@ mod util;
 mod vault;
 mod visual;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use tauri::Manager;
 
@@ -34,15 +34,12 @@ pub fn run() {
         .setup(|app| {
             // ~/.local/share/io.github.cgm98.strand (o la ruta del sandbox en Flatpak)
             let data_dir = spaces::active(&app.path().app_data_dir()?)?;
-            let attachments_dir = data_dir.join("attachments");
-            std::fs::create_dir_all(&attachments_dir)?;
-            let db_path = data_dir.join("notas.db");
-            let conn = db::open(&db_path)?;
-            app.manage(AppState { db: Arc::new(Mutex::new(conn)), data_dir, db_path, attachments_dir });
+            app.manage(Mutex::new(AppState::open(data_dir)?));
             Ok(())
         })
         .register_uri_scheme_protocol(ATTACHMENT_SCHEME, |ctx, request| {
-            let state = ctx.app_handle().state::<AppState>();
+            let state = ctx.app_handle().state::<Mutex<AppState>>();
+            let state = state.lock().unwrap_or_else(|e| e.into_inner()).clone();
             attachments::serve(&state.attachments_dir, request.uri().path())
         })
         .invoke_handler(tauri::generate_handler![

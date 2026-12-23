@@ -9,7 +9,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-use tauri::{Manager, State};
+use tauri::Manager;
 use uuid::Uuid;
 
 #[derive(Serialize)]
@@ -101,7 +101,7 @@ pub(crate) fn root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
 #[tauri::command]
 pub fn spaces(
     app: tauri::AppHandle,
-    state: State<'_, AppState>,
+    state: AppState,
 ) -> AppResult<(String, Vec<Space>)> {
     let base = root(&app)?;
     let id = if state.data_dir == base {
@@ -128,18 +128,43 @@ pub async fn switch_space(app: tauri::AppHandle, id: String) -> AppResult<()> {
         ));
     }
     let base = root(&app)?;
-    let target = dir(&base, &id)?;
-    db::open(&target.join("notas.db"))?;
-    let mut tmp = tempfile::NamedTempFile::new_in(&base)?;
+    activate(&base, &id, &app.state::<std::sync::Mutex<AppState>>())
+}
+
+fn activate(base: &Path, id: &str, current: &std::sync::Mutex<AppState>) -> AppResult<()> {
+    let target = dir(base, id)?;
+    let next = AppState::open(target)?;
+    let mut state = current.lock().map_err(|_| AppError::Internal("Estado de espacio inconsistente".into()))?;
+    let mut tmp = tempfile::NamedTempFile::new_in(base)?;
     tmp.write_all(id.as_bytes())?;
     tmp.persist(base.join("active-space"))
         .map_err(|e| e.error)?;
-    app.request_restart();
+    *state = next;
     Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switch_keeps_in_flight_commands_isolated() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let original = AppState::open(root.into()).unwrap();
+        let current = std::sync::Mutex::new(original.clone());
+        let other = create(root, "Casa").unwrap();
+        activate(root, &other.id, &current).unwrap();
+        let next = current.lock().unwrap().clone();
+        assert_eq!(next.data_dir, active(root).unwrap());
+        assert_ne!(original.attachments_dir, next.attachments_dir);
+        assert!(!std::sync::Arc::ptr_eq(&original.db, &next.db));
+        assert!(activate(root, "invalid", &current).is_err());
+        assert_eq!(current.lock().unwrap().data_dir, next.data_dir);
+        assert_eq!(active(root).unwrap(), next.data_dir);
+        activate(root, "main", &current).unwrap();
+        assert_eq!(current.lock().unwrap().data_dir, root);
+        assert_eq!(active(root).unwrap(), root);
+    }
+
     #[test]
     fn isolated_spaces() {
         let tmp = tempfile::tempdir().unwrap();
@@ -203,7 +228,7 @@ fn backup(
     Ok(target.display().to_string())
 }
 #[tauri::command]
-pub async fn daily_backup(state: State<'_, AppState>) -> AppResult<String> {
+pub async fn daily_backup(state: AppState) -> AppResult<String> {
     let folder = state.data_dir.join("daily-backups");
     crate::commands::blocking(&state, move |conn, attachments| {
         backup(

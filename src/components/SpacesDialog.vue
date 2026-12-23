@@ -4,7 +4,7 @@ import Modal from "./Modal.vue";
 import { api, errorMessage } from "../lib/api";
 import { activeSpace, type Space } from "../lib/spaces";
 const props = defineProps<{ flush: () => Promise<boolean> }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; changed: [space: Space] }>();
 const name = ref(""),
   error = ref(""),
   items = ref<Space[]>([]),
@@ -31,16 +31,17 @@ function create() {
     name.value = "";
   });
 }
-function change(id: string) {
+function change(space: Space) {
   return perform(async () => {
     if (!(await props.flush())) throw Error("Hay notas sin guardar. Resuelve los cambios pendientes.");
-    await api.switchSpace(id);
+    await api.switchSpace(space.id);
+    emit("changed", space);
   });
 }
 </script>
 <template>
   <Modal title="Espacios de trabajo" @close="!busy && emit('close')">
-    <p>Cada espacio tiene notas, adjuntos e historial propios. Al cambiar, Strand guarda los cambios y se reinicia.</p>
+    <p>Cada espacio tiene notas, adjuntos e historial propios. Al cambiar, Strand guarda los cambios y cierra las notas abiertas.</p>
     <form @submit.prevent="create">
       <input v-model="name" class="field" maxlength="48" aria-label="Nombre del espacio" placeholder="Nuevo espacio" /><button
         :disabled="busy || !name.trim()"
@@ -52,7 +53,7 @@ function change(id: string) {
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-for="item in items" :key="item.id" class="row">
       <strong>{{ item.name }}</strong><span v-if="item.id === activeSpace.id">En uso</span
-      ><button v-else class="btn" :disabled="busy" @click="change(item.id)">Abrir y reiniciar</button>
+      ><button v-else class="btn" :disabled="busy" @click="change(item)">Abrir</button>
     </div>
   </Modal>
 </template>

@@ -12,11 +12,10 @@ use std::{
     process::{Command, Stdio},
     sync::{LazyLock, Mutex},
 };
-use tauri::State;
 
 #[tauri::command]
 pub async fn transcribe(
-    state: State<'_, AppState>,
+    state: AppState,
     name: String,
     model: String,
     lang: String,
@@ -159,7 +158,7 @@ fn similarity(query: &[f32], vector: &[f32]) -> f64 {
 }
 #[tauri::command]
 pub async fn semantic_search(
-    state: State<'_, AppState>,
+    state: AppState,
     query: String,
 ) -> AppResult<Vec<SearchHit>> {
     if query.trim().is_empty() || query.len() > 4096 {

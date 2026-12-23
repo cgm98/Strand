@@ -13,8 +13,8 @@ import type { Filter } from "./lib/library";
 import { visualCards, visualSource } from "./lib/visual";
 import SpacesDialog from "./components/SpacesDialog.vue";
 import CanvasDialog from "./components/CanvasDialog.vue";
-import { activeSpace } from "./lib/spaces";
-import { extensions } from "./lib/extensions";
+import { activeSpace, type Space } from "./lib/spaces";
+import { extensions, readExtensions } from "./lib/extensions";
 import { ListChecks, Columns2, X, Network, Focus, Layers, Library, FolderOpen, LockKeyhole, GitBranch, NotebookPen, Files } from "lucide-vue-next";
 import LibraryPanel from "./components/LibraryPanel.vue";
 import PanelDivider from "./components/PanelDivider.vue";
@@ -22,7 +22,7 @@ import TemplateDialog from "./components/TemplateDialog.vue";
 import MediaLibrary from "./components/MediaLibrary.vue";
 import ProtectedNote from "./components/ProtectedNote.vue";
 import GitHistory from "./components/GitHistory.vue";
-import { library, describe, isProtected, type Entry } from "./lib/library";
+import { library, reloadLibrary, describe, isProtected, type Entry } from "./lib/library";
 import { watch, shallowRef, computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -317,6 +317,31 @@ function pruneTabs() {
   }
 }
 
+async function changeSpace(space: Space) {
+  ++openRequest;
+  ++requestIndex;
+  for (const tab of tabs.value) clearSaveTracking(tab.fileId);
+  tabs.value = [];
+  activeTabId.value = activeFileId.value = null;
+  secondaryId.value = "";
+  split.value = focused.value = wide.value = showAiCopilot.value = false;
+  showSidebar.value = true;
+  entries.value = new Map();
+  previousEdit = null;
+  lastChange.value = "";
+  reminded.clear();
+  store.$patch({ folders: [], summaries: [], tags: [] });
+  store.notes = {};
+  store.noteTags = {};
+  Object.assign(activeSpace, space);
+  reloadLibrary();
+  extensions.value = readExtensions();
+  dialog.value = "";
+  void useAppearance().reload().catch((e) => toast.warning(message(e)));
+  void api.captureShortcut(library.shortcut).catch(() => toast.info("Atajo global no disponible."));
+  await reloadAll();
+}
+
 async function reloadAll() {
   try {
     await store.loadAll();
@@ -491,7 +516,9 @@ let maintenance: ReturnType<typeof setInterval>;
 async function backup() {
   if (!library.dailyBackup) return;
   try {
-    library.lastBackup = await api.dailyBackup();
+    const id = activeSpace.id;
+    const path = await api.dailyBackup();
+    if (id === activeSpace.id) library.lastBackup = path;
   } catch (e) {
     toast.error(message(e));
   }
@@ -828,7 +855,7 @@ const noteCount = computed(() => store.summaries.length);
       <button type="button" class="btn" @click="reloadAll">Reintentar</button>
     </div>
 
-    <div class="app-main" :style="{ '--tree-width': library.tree + 'px' }">
+    <div :key="activeSpace.id" class="app-main" :style="{ '--tree-width': library.tree + 'px' }">
       <Sidebar
         v-show="showSidebar && !wide && !focused"
         ref="sidebar"
@@ -926,7 +953,7 @@ const noteCount = computed(() => store.summaries.length);
       "
       @close="dialog = ''"
     />
-    <SpacesDialog v-if="dialog === 'spaces'" :flush="flushUnsaved" @close="dialog = ''" />
+    <SpacesDialog v-if="dialog === 'spaces'" :flush="flushUnsaved" @changed="changeSpace" @close="dialog = ''" />
     <CanvasDialog
       v-if="dialog === 'canvas'"
       :cards="cards"

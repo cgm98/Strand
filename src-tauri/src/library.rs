@@ -9,7 +9,7 @@ use crate::{
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::Serialize;
 use std::{fs, path::Path, process::Command};
-use tauri::{Manager, State};
+use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[derive(Serialize)]
@@ -92,13 +92,13 @@ fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
     Ok(result)
 }
 #[tauri::command]
-pub async fn library_entries(state: State<'_, AppState>) -> AppResult<Vec<Entry>> {
+pub async fn library_entries(state: AppState) -> AppResult<Vec<Entry>> {
     crate::commands::blocking(&state, |conn, _| entries(conn)).await
 }
 
 #[tauri::command]
 pub async fn media_bytes(
-    state: State<'_, AppState>,
+    state: AppState,
     name: String,
 ) -> AppResult<tauri::ipc::Response> {
     let path = attachments::path_for(&state.attachments_dir, &name)?;
@@ -116,7 +116,7 @@ pub struct Media {
     mime: String,
 }
 #[tauri::command]
-pub async fn list_media(state: State<'_, AppState>) -> AppResult<Vec<Media>> {
+pub async fn list_media(state: AppState) -> AppResult<Vec<Media>> {
     let mut files = Vec::new();
     for file in fs::read_dir(&state.attachments_dir)? {
         let file = file?;
@@ -134,7 +134,7 @@ pub async fn list_media(state: State<'_, AppState>) -> AppResult<Vec<Media>> {
 
 #[tauri::command]
 pub async fn media_text(
-    state: State<'_, AppState>,
+    state: AppState,
     name: String,
     lang: String,
 ) -> AppResult<String> {
@@ -275,7 +275,7 @@ pub(crate) fn version(dir: &Path, id: &str, body: &str, action: &str) -> AppResu
     git(&root, &["show", &format!("{action}:{filename}")])
 }
 #[tauri::command]
-pub async fn note_git(state: State<'_, AppState>, id: String, action: String) -> AppResult<String> {
+pub async fn note_git(state: AppState, id: String, action: String) -> AppResult<String> {
     let dir = state.data_dir.clone();
     crate::commands::blocking(&state, move |conn, _| {
         let note = notes::get(conn, &id)?;

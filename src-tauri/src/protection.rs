@@ -8,7 +8,6 @@ use crate::{
 use age::secrecy::SecretString;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rusqlite::Connection;
-use tauri::State;
 const PREFIX: &str = "STRAND-AGE-1\n";
 fn encrypt(body: &str, password: &str) -> AppResult<String> {
     if password.chars().count() < 12 {
@@ -101,7 +100,7 @@ fn store(
 }
 #[tauri::command]
 pub async fn protected_save(
-    state: State<'_, AppState>,
+    state: AppState,
     id: String,
     version: i64,
     password: String,
@@ -114,7 +113,7 @@ pub async fn protected_save(
 }
 #[tauri::command]
 pub async fn protected_read(
-    state: State<'_, AppState>,
+    state: AppState,
     id: String,
     password: String,
 ) -> AppResult<String> {

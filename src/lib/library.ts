@@ -92,13 +92,19 @@ const defaults = {
     },
   ] as Template[],
 };
-let saved: Partial<typeof defaults> = {};
-try {
-  saved = JSON.parse(localStorage.getItem(spaceKey("strand.library.1")) || "{}");
-} catch {
-  /* Perfil nuevo */
+function readLibrary() {
+  let saved: Partial<typeof defaults> = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(spaceKey("strand.library.1")) || "{}");
+  } catch {
+    /* Perfil nuevo */
+  }
+  return { ...structuredClone(defaults), ...saved };
 }
-export const library = reactive({ ...defaults, ...saved });
+export const library = reactive(readLibrary());
+export function reloadLibrary() {
+  Object.assign(library, readLibrary(), { session: [], sessionActive: "" });
+}
 watch(
   library,
   () => {

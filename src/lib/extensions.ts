@@ -17,10 +17,10 @@ export function parseExtension(raw: string): Extension {
     throw Error("Usa name, action (create o append) y text.");
   return { name: x.name.trim(), action: x.action, text: x.text, enabled: false };
 }
-const key = spaceKey("strand.extensions");
-function read() {
+const key = () => spaceKey("strand.extensions");
+export function readExtensions() {
   try {
-    return (JSON.parse(localStorage.getItem(key) || "[]") as Extension[]).map(({ enabled, ...item }) => ({
+    return (JSON.parse(localStorage.getItem(key()) || "[]") as Extension[]).map(({ enabled, ...item }) => ({
       ...parseExtension(JSON.stringify(item)),
       enabled: enabled === true,
     }));
@@ -28,8 +28,8 @@ function read() {
     return [];
   }
 }
-export const extensions = ref(read());
+export const extensions = ref(readExtensions());
 export function saveExtensions(items: Extension[]) {
-  localStorage.setItem(key, JSON.stringify(items));
+  localStorage.setItem(key(), JSON.stringify(items));
   extensions.value = items;
 }

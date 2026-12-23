@@ -14,7 +14,6 @@ use std::{
     io::Write,
     process::{Command, Stdio},
 };
-use tauri::State;
 
 fn request(endpoint: &str, payload: Option<Value>) -> AppResult<Value> {
     let mut cmd = Command::new("gh");
@@ -111,7 +110,7 @@ pub async fn github_verify(repo: String) -> AppResult<Destination> {
 }
 #[tauri::command]
 pub async fn github_publish(
-    state: State<'_, AppState>,
+    state: AppState,
     target: Destination,
     id: String,
     revision: String,

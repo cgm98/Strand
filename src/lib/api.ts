@@ -30,9 +30,14 @@ export function errorMessage(e: unknown): string {
   return String(e);
 }
 
+// Descarta respuestas tardías del espacio anterior, incluso si se vuelve a abrir.
+let spaceGeneration = 0;
 async function invoke<T>(cmd: string, args?: Parameters<typeof rawInvoke>[1]): Promise<T> {
+  const generation = spaceGeneration;
   try {
-    return await rawInvoke<T>(cmd, args);
+    const result = await rawInvoke<T>(cmd, args);
+    if (generation !== spaceGeneration) throw new ApiError("CONFLICT", "El espacio de trabajo cambió.");
+    return result;
   } catch (e) {
     if (isAppErrorPayload(e)) throw new ApiError(e.code, e.message);
     // Errores de Tauri (comando inexistente, argumentos mal nombrados…) llegan como string.
@@ -239,7 +244,10 @@ export const api = {
   dailyBackup: () => invoke<string>("daily_backup"),
   spaces: () => invoke<[string, import("./spaces").Space[]]>("spaces"),
   createSpace: (name: string) => invoke<import("./spaces").Space>("create_space", { name }),
-  switchSpace: (id: string) => invoke<void>("switch_space", { id }),
+  switchSpace: async (id: string) => {
+    await invoke<void>("switch_space", { id });
+    spaceGeneration++;
+  },
   semanticSearch: (query: string) => invoke<SearchHit[]>("semantic_search", { query }),
   transcribe: (name: string, model: string, lang: string) => invoke<string>("transcribe", { name, model, lang }),
   libraryEntries: () => invoke<import("./library").Entry[]>("library_entries"),
