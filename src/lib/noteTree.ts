@@ -70,3 +70,8 @@ export function isWithin(folders: FolderItem[], id: string | null, ancestor: str
   }
   return false;
 }
+
+/** Los selectores planos deben distinguir carpetas homónimas de ramas distintas. */
+export function folderOptions(folders: FolderItem[]) {
+  return folders.map(({ id }) => ({ id, name: folderPath(folders, id).join(" / ") })).sort((a, b) => collator.compare(a.name, b.name));
+}

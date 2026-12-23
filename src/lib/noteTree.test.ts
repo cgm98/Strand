@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { folderPath, isWithin, treeRows } from "./noteTree";
+import { folderOptions, folderPath, isWithin, treeRows } from "./noteTree";
 import type { FileItem, FolderItem } from "../types";
 
 const folder = (id: string, name: string, parentId: string | null): FolderItem => ({ id, name, parentId, version: 1 });
@@ -71,4 +71,12 @@ describe("isWithin", () => {
   test("carpetas sin relación no están una dentro de la otra", () => {
     expect(isWithin(folders, "web", "rust")).toBe(false);
   });
+});
+
+test("los filtros distinguen carpetas homónimas por su ruta e identificador", () => {
+  const options = folderOptions([...folders, folder("other", "Tauri", "web")]);
+  expect(options.filter((o) => o.name.endsWith("Tauri"))).toEqual([
+    { id: "tauri", name: "Rust / Tauri" },
+    { id: "other", name: "Web / Tauri" },
+  ]);
 });

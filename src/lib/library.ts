@@ -155,9 +155,9 @@ export function filterCards(cards: Card[], filter: Filter, pins: string[], stars
         case "Favoritas":
           return stars.includes(n.id);
         case "Recientes":
-          return now - n.date.getTime() < 7 * 86400000;
+          return n.date.getTime() <= now && now - n.date.getTime() < 7 * 86400000;
         case "Con tareas":
-          return !!n.pending;
+          return !n.locked && !!(n.pending || n.done);
         case "Con código":
           return n.code;
         case "Con adjuntos":
@@ -182,4 +182,10 @@ export function filterCards(cards: Card[], filter: Filter, pins: string[], stars
 }
 export function dateKey(date: Date) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+export function calendarKey(card: Card) {
+  const day = card.fields.fecha?.trim().match(/^(\d{4}-\d{2}-\d{2})(?:T|$)/)?.[1];
+  if (day && dateKey(new Date(day + "T12:00:00")) === day) return day;
+  return dateKey(card.date);
 }

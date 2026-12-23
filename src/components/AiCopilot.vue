@@ -210,6 +210,7 @@ onMounted(loadClients);
 <style scoped>
 .ai-copilot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .ai-intro {
@@ -249,6 +250,9 @@ onMounted(loadClients);
   border-radius: 8px;
   color: var(--muted);
 }
+.ai-action svg {
+  flex: none;
+}
 .ai-action:hover,
 .ai-action.selected {
   border-color: var(--primary);
@@ -264,7 +268,7 @@ onMounted(loadClients);
 }
 .ai-action small {
   margin-top: 3px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.3;
 }
 .ai-field,
@@ -380,5 +384,13 @@ onMounted(loadClients);
 .context-list:empty::before {
   content: "Sin coincidencias";
   color: var(--muted);
+}
+@media (max-width: 480px) {
+  .ai-actions {
+    grid-template-columns: 1fr;
+  }
+  .ai-action {
+    align-items: center;
+  }
 }
 </style>

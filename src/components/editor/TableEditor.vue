@@ -271,6 +271,17 @@ function paste(event: ClipboardEvent, row: number, column: number) {
 .table-controls button:disabled {
   opacity: 0.48;
 }
+@media screen {
+  .table-scroll {
+    max-height: var(--block-max-height);
+    scroll-padding-top: 3rem;
+  }
+  tr:first-child th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
 .table-scroll {
   overflow: auto;
   scrollbar-width: thin;

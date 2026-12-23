@@ -61,7 +61,7 @@ function score(row: number, col: number, event: Event) {
         <input v-model="task" class="field grow" placeholder="Nueva tarea" aria-label="Nueva tarea" />
         <button class="btn" :disabled="!task.trim()">Añadir tarea</button>
       </form>
-      <div class="lanes">
+      <div class="lanes data-scroll">
         <section v-for="(stage, s) in stages" :key="stage">
           <strong>{{ stage }} · {{ model.tasks.filter((t) => t.stage === s).length }}</strong>
           <template v-for="(t, i) in model.tasks" :key="i">
@@ -78,7 +78,7 @@ function score(row: number, col: number, event: Event) {
         </section>
       </div>
     </template>
-    <template v-else-if="model.kind === 'progreso'">
+    <div v-else-if="model.kind === 'progreso'" class="data-scroll">
       <div v-for="(goal, i) in model.goals" :key="i" class="goal">
         <div class="line">
           <input class="grow" :value="goal.name" aria-label="Nombre de meta" @change="edit('goals', i, { name: value($event) })" />
@@ -112,7 +112,7 @@ function score(row: number, col: number, event: Event) {
         <progress :value="goal.current" :max="goal.target" :aria-label="goal.name" />
       </div>
       <button class="btn" @click="save({ goals: [...model.goals, { name: 'Nueva meta', current: 0, target: 10 }] })">Añadir meta</button>
-    </template>
+    </div>
     <template v-else-if="model.kind === 'decision'">
       <label
         >Estado
@@ -120,7 +120,7 @@ function score(row: number, col: number, event: Event) {
           <option v-for="status in statuses" :key="status">{{ status }}</option>
         </select></label
       >
-      <div class="record">
+      <div class="record data-scroll">
         <label v-for="(label, key) in fields" :key="key"
           >{{ label }} <textarea rows="3" :value="String(config[key])" @change="save({ [key]: value($event) })" />
         </label>

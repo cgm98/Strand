@@ -18,14 +18,19 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-vue-next";
-import { library, layouts, categories, emptyFilter, filterCards, dateKey, mark, type Card, type Filter } from "../lib/library";
+import { library, layouts, categories, emptyFilter, filterCards, dateKey, calendarKey, mark, type Card, type Filter } from "../lib/library";
 import { imageUrl } from "../lib/images";
-import { useNotesStore } from "../stores/notes";
+import { folders, portableCategories } from "../lib/queries";
 const viewIcons = { Lista: List, Galería: LayoutGrid, Tabla: Table2, Tablero: Columns3, Calendario: CalendarDays };
-const props = defineProps<{ cards: Card[]; active: string | null; wide: boolean }>();
+const props = defineProps<{ cards: Card[]; active: string | null; wide: boolean; compact: boolean }>();
 const emit = defineEmits<{ insert: [filter: Filter]; open: [id: string]; expand: []; create: []; close: [] }>();
-const store = useNotesStore();
+
 const filter = reactive({ ...emptyFilter(), layout: library.layout });
+const insertHint = computed(() => {
+  if (!props.active) return "Abre una nota sin protección para insertar la vista.";
+  if (!portableCategories.some((c) => c === filter.category)) return "Esta colección depende del perfil o contiene notas protegidas.";
+  return "";
+});
 const more = ref(false),
   name = ref(""),
   selected = ref("");
@@ -62,7 +67,7 @@ const days = computed(() => {
   const offset = (new Date(year, m, 1).getDay() + 6) % 7;
   const byDate = new Map<string, Card[]>();
   for (const item of results.value) {
-    const key = item.fields.fecha || dateKey(item.date);
+    const key = calendarKey(item);
     if (!byDate.has(key)) byDate.set(key, []);
     byDate.get(key)!.push(item);
   }
@@ -105,7 +110,9 @@ watch(
       <strong>Biblioteca</strong><small>{{ results.length }}</small>
       <button title="Crear con plantilla" @click="emit('create')"><Plus /></button>
       <button title="Filtros y vistas" :aria-expanded="more" @click="more = !more"><SlidersHorizontal /></button>
-      <button :title="wide ? 'Mostrar editor' : 'Ampliar biblioteca'" @click="emit('expand')"><component :is="wide ? Shrink : Expand" /></button>
+      <button v-if="!compact" :title="wide ? 'Mostrar editor' : 'Ampliar biblioteca'" @click="emit('expand')">
+        <component :is="wide ? Shrink : Expand" />
+      </button>
       <button title="Cerrar biblioteca" @click="emit('close')"><X /></button>
     </header>
     <div class="controls">
@@ -118,34 +125,37 @@ watch(
           <component :is="viewIcons[l]" /><span v-if="wide">{{ l }}</span>
         </button>
       </div>
-      <select v-if="library.filters.length" v-model="selected" class="full" aria-label="Carpetas inteligentes" @change="choose">
+      <select v-if="library.filters.length" v-model="selected" class="full" aria-label="Vistas guardadas" @change="choose">
         <option value="">Vistas guardadas</option>
         <option v-for="v in library.filters" :key="v.name">{{ v.name }}</option>
       </select>
-      <button class="btn full" :disabled="!active" title="Añadir al final de la nota activa como lista o tabla" @click="emit('insert', filter)">
-        Insertar vista en la nota
+      <button class="btn full" :disabled="!!insertHint" :title="insertHint || 'Añadir al final de la nota activa'" @click="emit('insert', filter)">
+        Insertar como {{ filter.layout === "Lista" ? "lista" : "tabla" }} en la nota
       </button>
+      <small v-if="insertHint" class="full">{{ insertHint }}</small>
       <template v-if="more">
         <select v-model="filter.folder" aria-label="Carpeta">
           <option value="">Carpetas</option>
-          <option v-for="f in store.folders" :key="f.id" :value="f.id">{{ f.name }}</option>
+          <option v-for="f in folders" :key="f.id" :value="f.id">{{ f.name }}</option>
         </select>
         <select v-model="filter.tag" aria-label="Etiqueta">
           <option value="">Etiquetas</option>
           <option v-for="tag in tags" :key="tag">{{ tag }}</option>
         </select>
-        <select v-model="filter.property" aria-label="Propiedad">
+        <select v-model="filter.property" aria-label="Propiedad" @change="filter.value = ''">
           <option value="">Propiedad</option>
           <option v-for="p in properties" :key="p">{{ p }}</option>
         </select>
-        <input v-model="filter.value" :disabled="!filter.property" placeholder="Valor exacto" />
-        <label>Ordenar por</label
-        ><select v-model="filter.sort" aria-label="Orden">
+        <input v-model="filter.value" :disabled="!filter.property" aria-label="Valor de la propiedad" placeholder="Valor exacto" />
+        <label for="library-order">Ordenar por</label>
+        <select id="library-order" v-model="filter.sort" aria-label="Orden">
           <option>Actualización</option>
           <option>Creación</option>
           <option>Título</option>
         </select>
-        <input v-model="name" placeholder="Nombre de vista" /><button class="btn" :disabled="!name.trim()" @click="save">Guardar vista</button>
+        <input v-model="name" aria-label="Nombre de vista" placeholder="Nombre de vista" /><button class="btn" :disabled="!name.trim()" @click="save">
+          Guardar vista
+        </button>
         <button v-if="selected" @click="remove"><Trash2 />Quitar vista</button
         ><button
           @click="

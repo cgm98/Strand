@@ -10,6 +10,7 @@ const name = ref(""),
   items = ref<Space[]>([]),
   busy = ref(false);
 async function perform(fn: () => Promise<void>) {
+  if (busy.value) return;
   busy.value = true;
   error.value = "";
   try {
@@ -43,17 +44,18 @@ function change(space: Space) {
   <Modal title="Espacios de trabajo" @close="!busy && emit('close')">
     <p>Cada espacio tiene notas, adjuntos e historial propios. Al cambiar, Strand guarda los cambios y cierra las notas abiertas.</p>
     <form @submit.prevent="create">
-      <input v-model="name" class="field" maxlength="48" aria-label="Nombre del espacio" placeholder="Nuevo espacio" /><button
+      <input v-model="name" :disabled="busy" class="field" maxlength="48" aria-label="Nombre del espacio" placeholder="Nuevo espacio" /><button
         :disabled="busy || !name.trim()"
         class="btn primary"
       >
         Crear
       </button>
     </form>
+    <p v-if="busy" role="status">Procesando…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-for="item in items" :key="item.id" class="row">
       <strong>{{ item.name }}</strong><span v-if="item.id === activeSpace.id">En uso</span
-      ><button v-else class="btn" :disabled="busy" @click="change(item)">Abrir</button>
+      ><button v-else :aria-label="'Abrir espacio ' + item.name" class="btn" :disabled="busy" @click="change(item)">Abrir</button>
     </div>
   </Modal>
 </template>
@@ -68,6 +70,10 @@ form,
 }
 .row {
   border-top: 1px solid var(--border);
+}
+input,
+strong {
+  min-width: 0;
 }
 strong {
   overflow-wrap: anywhere;

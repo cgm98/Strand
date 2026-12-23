@@ -76,7 +76,7 @@
    scroll interno. Misma medida en lectura, impresión, presentación, vista de
    tabla y vista previa del editor (todas comparten `.markdown-reading`). */
 :root {
-  --block-max-height: 420px;
+  --block-max-height: min(420px, 52vh);
 }
 .markdown-reading pre {
   overflow: auto;
@@ -111,6 +111,7 @@
   display: block;
   width: max-content;
   max-width: 100%;
+  max-height: var(--block-max-height);
   overflow: auto;
   border-collapse: collapse;
   margin: 1.2em 0;
@@ -187,6 +188,7 @@
 /* Una página impresa no se puede desplazar: lo que el techo de alto recorta en
    pantalla debe verse completo en el PDF (ver MarkdownEditor.vue `exportPdf`). */
 @media print {
+  .markdown-reading table,
   .markdown-reading pre,
   .markdown-reading .note-math {
     max-height: none;
@@ -286,6 +288,12 @@
 }
 .markdown-reading .note-callout > p {
   margin: 0;
+}
+@media screen {
+  :is(.layout-card, .markdown-reading) :is(.strand-columns, .strand-gallery) {
+    max-height: var(--block-max-height);
+    overflow: auto;
+  }
 }
 .strand-columns,
 .strand-gallery {

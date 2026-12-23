@@ -322,6 +322,8 @@ export const api = {
   saveAttachment: (bytes: Uint8Array) => invoke<string>("save_attachment", { bytesBase64: bytesToBase64(bytes) }),
 
   // Vault
+  moveToSpace: (kind: "note" | "folder", id: string, spaceId: string, folderId: string | null) =>
+    invoke<void>("move_to_space", { kind, id, spaceId, folderId }),
   backupFolders: (spaceId: string) => invoke<Folder[]>("backup_folders", { spaceId }),
   exportVault: (destPath: string, includeTrash = false, scope?: BackupScope) => invoke<ExportReport>("export_vault", { destPath, includeTrash, scope }),
   importVault: (srcPath: string) => invoke<ImportReport>("import_vault", { srcPath }),

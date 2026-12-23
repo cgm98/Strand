@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Pencil,
   Search,
+  Layers,
   Trash2,
 } from "lucide-vue-next";
 import { folderPath, isWithin, treeRows, type TreeRow } from "../lib/noteTree";
@@ -40,6 +41,7 @@ const emit = defineEmits<{
   (e: "moveFolder", id: string, target: string | null): void;
   (e: "deleteFolder", id: string): void;
   (e: "importMarkdownFiles", folderId: string | null, files: File[]): void;
+  (e: "moveToSpace", kind: "note" | "folder", id: string, name: string): void;
   (e: "moveNote", id: string, folderId: string | null): void;
   (e: "trashNote", id: string): void;
 }>();
@@ -52,6 +54,19 @@ const expanded = ref(new Set<string>());
 const selectedFolder = ref<string | null>(null);
 const importInput = ref<HTMLInputElement>();
 
+const selectedCount = computed(() => {
+  const id = selectedFolder.value;
+  if (!id) return props.files.length;
+  const parents = new Map(props.folders.map((f) => [f.id, f.parentId]));
+  return props.files.filter((file) => {
+    let current = file.folderId;
+    for (let depth = 0; current && depth <= parents.size; depth++) {
+      if (current === id) return true;
+      current = parents.get(current) ?? null;
+    }
+    return false;
+  }).length;
+});
 const selectedLabel = computed(() => folderPath(props.folders, selectedFolder.value).join(" / ") || "Raíz");
 const rows = computed(() => treeRows(props.folders, props.files, expanded.value, filter.value));
 // Si la carpeta seleccionada desaparece (papelera), volver a la raíz.
@@ -191,6 +206,7 @@ function noteMenu(event: MouseEvent, file: FileItem) {
         ...sortedFolders.value.map((f) => ({ label: f.label, checked: file.folderId === f.id, action: () => emit("moveNote", file.id, f.id) })),
       ],
     },
+    { label: "Mover a otro espacio…", icon: Layers, action: () => emit("moveToSpace", "note", file.id, file.name) },
     { label: "Copiar enlace [[…]]", icon: Link, action: () => navigator.clipboard.writeText(`[[${file.name}]]`) },
     "separator",
     { label: "Mover a la papelera", icon: Trash2, danger: true, action: () => emit("trashNote", file.id) },
@@ -215,6 +231,7 @@ function folderMenuItems(folder: FolderItem): MenuEntry[] {
     "separator",
     { label: "Renombrar", icon: Pencil, shortcut: "F2", action: () => startRename(folder) },
     { label: "Mover a", icon: FolderInput, children: targets },
+    { label: "Mover a otro espacio…", icon: Layers, action: () => emit("moveToSpace", "folder", folder.id, folder.name) },
     { label: "Importar archivos .md…", icon: Import, action: () => importInput.value?.click() },
     "separator",
     {
@@ -369,7 +386,7 @@ defineExpose({ focusFilter });
                 <ChevronRight :size="12" class="tree-chevron" :class="{ open: !!filter.trim() || expanded.has(row.id) }" aria-hidden="true" />
                 <component :is="expanded.has(row.id) || filter.trim() ? FolderOpen : Folder" :size="15" class="tree-folder-icon" aria-hidden="true" />
                 <span class="tree-label">{{ row.name }}</span>
-                <small class="tree-count" :aria-label="`${row.count} notas`">{{ row.count }}</small>
+                <small class="tree-count" :aria-label="`${row.count} ${row.count === 1 ? 'nota' : 'notas'}`">{{ row.count }}</small>
               </button>
               <button
                 type="button"
@@ -415,7 +432,7 @@ defineExpose({ focusFilter });
       </template>
     </nav>
 
-    <footer class="tree-footer">{{ selectedLabel }} · {{ files.length }} notas</footer>
+    <footer class="tree-footer">{{ selectedLabel }} · {{ selectedCount }} {{ selectedCount === 1 ? "nota" : "notas" }}</footer>
   </aside>
 </template>
 

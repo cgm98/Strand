@@ -24,6 +24,7 @@ import {
   Save,
   SlidersHorizontal,
   TableOfContents,
+  Layers,
   Trash2,
   X,
 } from "lucide-vue-next";
@@ -63,6 +64,7 @@ const emit = defineEmits<{
   (e: "updateContent", fileId: string, content: string): void;
   (e: "updateTitle", fileId: string, title: string): void;
   (e: "saveNow", fileId: string): void;
+  (e: "moveToSpace", kind: "note" | "folder", id: string, name: string): void;
   (e: "moveNote", fileId: string, folderId: string | null): void;
   (e: "trashNote", fileId: string): void;
   (e: "resolveConflict", fileId: string, action: "reload" | "overwrite"): void;
@@ -262,6 +264,7 @@ function noteMenu(): MenuEntry[] {
     "separator",
     { label: "Exportar a PDF (imprimir)…", icon: Printer, action: exportPdf },
     "separator",
+    { label: "Mover a otro espacio…", icon: Layers, action: () => emit("moveToSpace", "note", file.id, file.name) },
     { label: "Mover a la papelera", icon: Trash2, danger: true, action: () => emit("trashNote", file.id) },
   ];
 }

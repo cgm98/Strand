@@ -6,6 +6,7 @@ pub mod error;
 mod mcp_clients;
 mod library;
 mod spaces;
+mod transfer;
 pub use spaces::{Space, active as active_space, catalog as space_catalog, dir as space_dir};
 mod local_tools;
 mod github;
@@ -43,6 +44,7 @@ pub fn run() {
             attachments::serve(&state.attachments_dir, request.uri().path())
         })
         .invoke_handler(tauri::generate_handler![
+            transfer::move_to_space,
             spaces::daily_backup, spaces::spaces, spaces::create_space, spaces::switch_space,
             local_tools::semantic_search, local_tools::transcribe,
             library::library_entries,library::media_bytes,library::list_media,library::media_text,

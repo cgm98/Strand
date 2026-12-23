@@ -165,7 +165,7 @@ textarea {
 }
 .row input,
 .row select {
-  flex: 1;
+  flex: 1 1 120px;
 }
 input[type="checkbox"] {
   justify-self: start;

@@ -63,22 +63,38 @@ export const useNotesStore = defineStore("notes", () => {
     summaries.value = summaries.value.filter((s) => s.id !== id);
   }
 
+  let loadRequest = 0;
+  function resetSpace() {
+    ++loadRequest;
+    folders.value = [];
+    summaries.value = [];
+    tags.value = [];
+    notes.value = {};
+    noteTags.value = {};
+    loading.value = false;
+    loadError.value = "";
+  }
+
   async function loadAll() {
+    const request = ++loadRequest;
     loading.value = true;
     loadError.value = "";
     try {
       const [f, s, t] = await Promise.all([api.listFolders(), api.listNotes(), api.listTags()]);
+      if (request !== loadRequest) return;
       folders.value = f;
       summaries.value = s;
       tags.value = t;
       // Descartar de la caché las notas que ya no existen (papelera, purga…).
       const alive = new Set(s.map((n) => n.id));
       for (const id of Object.keys(notes.value)) if (!alive.has(id)) delete notes.value[id];
+      for (const id of Object.keys(noteTags.value)) if (!alive.has(id)) delete noteTags.value[id];
     } catch (e) {
+      if (request !== loadRequest) return;
       loadError.value = e instanceof Error ? e.message : String(e);
       throw e;
     } finally {
-      loading.value = false;
+      if (request === loadRequest) loading.value = false;
     }
   }
 
@@ -209,6 +225,7 @@ export const useNotesStore = defineStore("notes", () => {
     folderItems,
     files,
     cache,
+    resetSpace,
     loadAll,
     refreshFolders,
     ensureNote,

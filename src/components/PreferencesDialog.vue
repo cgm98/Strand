@@ -11,7 +11,13 @@ import ExtensionsSettings from "./ExtensionsSettings.vue";
 import GithubSettings from "./GithubSettings.vue";
 
 const emit = defineEmits<{ (e: "close"): void }>();
-const category = ref("General");
+const sections = ["General", "Respaldos", "Modelos locales", "Extensiones", "GitHub", "Conectar con IA"];
+const category = ref(sections[0]);
+const preferencesPanel = ref<HTMLElement>();
+function selectSection(section: string) {
+  category.value = section;
+  preferencesPanel.value?.scrollIntoView({ block: "start" });
+}
 async function pickModel() {
   try {
     const file = await open({ multiple: false, filters: [{ name: "Whisper", extensions: ["bin"] }] });
@@ -76,15 +82,12 @@ onMounted(loadClients);
 
 <template>
   <Modal title="Preferencias" size="lg" @close="emit('close')">
-    <div class="preferences">
+    <div ref="preferencesPanel" class="preferences">
       <nav aria-label="Secciones de preferencias">
-        <button
-          v-for="item in ['General', 'Respaldos', 'Modelos locales', 'Extensiones', 'GitHub', 'Conectar con IA']"
-          :key="item"
-          type="button"
-          :aria-pressed="category === item"
-          @click="category = item"
-        >
+        <select class="field" aria-label="Sección de preferencias" :value="category" @change="selectSection(($event.target as HTMLSelectElement).value)">
+          <option v-for="item in sections" :key="item">{{ item }}</option>
+        </select>
+        <button v-for="item in sections" :key="item" type="button" :aria-pressed="category === item" @click="selectSection(item)">
           {{ item }}
         </button>
       </nav>
@@ -173,14 +176,20 @@ onMounted(loadClients);
 .preferences {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr);
-  gap: 22px;
+  gap: 18px;
+  align-items: start;
 }
 nav {
   flex-direction: column;
   display: flex;
   gap: 4px;
   border-right: 1px solid var(--border);
-  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+nav select.field {
+  display: none;
 }
 nav button {
   padding: 8px 12px;
@@ -199,11 +208,9 @@ nav button[aria-pressed="true"] {
   font-weight: 600;
 }
 .settings {
-  height: min(510px, 100vh - 155px);
-  min-height: 100px;
-  overflow: auto;
+  min-width: 0;
   overflow-wrap: anywhere;
-  padding: 20px 6px 4px 0;
+  padding: 6px 4px;
 }
 .pref-section select {
   max-width: 100%;
@@ -298,17 +305,22 @@ nav button[aria-pressed="true"] {
   color: var(--danger);
   font-size: 12px;
 }
-@media (max-width: 680px) {
+@media (max-width: 680px), (max-height: 440px) {
   .preferences {
-    grid-template-columns: 100%;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
   nav {
-    flex-direction: row;
+    top: -1px;
+    z-index: 1;
     border: 0;
+    padding-bottom: 8px;
   }
-  .settings {
-    height: min(400px, 100vh - 240px);
+  nav select.field {
+    display: block;
+  }
+  nav button {
+    display: none;
   }
 }
 </style>

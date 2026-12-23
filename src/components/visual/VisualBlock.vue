@@ -246,7 +246,7 @@ async function attach(ev: Event) {
 }
 </script>
 <template>
-  <section class="strand-visual" :style="{ '--visual-height': bound(config?.height, 200, 800, 360) + 'px' }">
+  <section class="strand-visual" :style="{ '--visual-height': 'min(' + bound(config?.height, 200, 800, 360) + 'px, max(200px, 52vh))' }">
     <header>
       <component :is="icons[kind]" :size="16" /><strong :title="title">{{ title }}</strong>
       <template v-if="kind === '3d' || kind === 'media' || kind === 'data'">
@@ -364,12 +364,13 @@ async function attach(ev: Event) {
   align-items: center;
 }
 .strand-visual > header {
+  flex-wrap: wrap;
   margin: 0 0 8px;
   color: var(--muted);
 }
 .strand-visual > header strong {
   color: var(--fg);
-  flex: 1;
+  flex: 1 1 7rem;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -380,6 +381,10 @@ async function attach(ev: Event) {
   color: var(--muted);
   font: 12px/1.45 var(--font-sans);
   margin: 6px 0 10px;
+}
+.visual-tools .btn {
+  max-width: 100%;
+  white-space: normal;
 }
 .visual-tools .field {
   width: auto;

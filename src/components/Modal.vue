@@ -58,6 +58,7 @@ onBeforeUnmount(() => {
 
 <style>
 .modal {
+  --modal-limit: min(760px, 82vh);
   padding: 0;
   border: 0;
   background: transparent;
@@ -71,6 +72,7 @@ onBeforeUnmount(() => {
 }
 .modal-top {
   margin-top: 12vh;
+  --modal-limit: min(720px, 76vh);
 }
 .modal-sm .modal-card {
   width: 420px;
@@ -85,7 +87,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   max-width: 100%;
-  max-height: calc(100vh - 32px);
+  max-height: min(var(--modal-limit), 100vh - 32px);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -94,11 +96,23 @@ onBeforeUnmount(() => {
 }
 .modal-expandable .modal-card {
   width: min(1180px, 94vw);
-  height: min(840px, 88vh);
+  --modal-limit: min(840px, 86vh);
+  height: var(--modal-limit);
 }
 .modal-expanded .modal-card {
   width: calc(100vw - 32px);
-  height: calc(100vh - 32px);
+  --modal-limit: calc(100vh - 32px);
+  height: var(--modal-limit);
+}
+.modal-body:has(> [role="listbox"]) {
+  display: flex;
+  flex-direction: column;
+}
+.modal-body:has(> [role="listbox"]) > :not([role="listbox"]) {
+  flex: none;
+}
+.modal-body > [role="listbox"]:not(:empty) {
+  min-height: 4rem;
 }
 .modal-expandable .modal-body {
   display: flex;
@@ -108,8 +122,31 @@ onBeforeUnmount(() => {
 .modal-expandable .modal-header h2 {
   margin-right: auto;
 }
-.modal-top .modal-card {
-  max-height: 76vh;
+.modal-header,
+.modal-footer {
+  flex: none;
+}
+.modal-header h2,
+.modal-body,
+.modal-footer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modal-body {
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+}
+.modal :is(.btn, .field) {
+  max-width: 100%;
+}
+.modal .btn {
+  white-space: normal;
+}
+.modal-body > :first-child:is(p, h3) {
+  margin-top: 0;
+}
+.modal-body > :last-child:is(p, ul) {
+  margin-bottom: 0;
 }
 .modal-header {
   display: flex;
@@ -137,5 +174,25 @@ onBeforeUnmount(() => {
   padding: 12px 18px;
   border-top: 1px solid var(--border);
   background: var(--surface);
+}
+@media (max-height: 520px), (max-width: 540px) {
+  .modal-header,
+  .modal-footer {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .modal-body {
+    padding: 12px;
+  }
+}
+@media (max-height: 420px) {
+  .modal-top {
+    margin-top: 5vh;
+    --modal-limit: 90vh;
+  }
+  .modal-footer {
+    max-height: 30vh;
+    overflow: auto;
+  }
 }
 </style>

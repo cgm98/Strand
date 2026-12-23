@@ -189,7 +189,8 @@ const openItem = computed(() => (openIndex.value !== null ? (props.items[openInd
   z-index: 10000;
   min-width: min(220px, calc(100vw - 16px));
   max-width: min(320px, calc(100vw - 16px));
-  max-height: calc(100vh - 16px);
+  max-height: min(560px, 76vh);
+  overscroll-behavior: contain;
   overflow-y: auto;
   padding: 5px;
   background: var(--bg);

@@ -59,7 +59,8 @@ async function save() {
 </template>
 <style scoped>
 main {
-  height: 100vh;
+  height: 100%;
+  overflow: auto;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -69,6 +70,7 @@ main {
 }
 textarea {
   padding: 6px;
+  min-height: 3em;
   flex: 1;
   resize: none;
   border: 0;
@@ -82,6 +84,7 @@ footer {
   justify-content: space-between;
 }
 small {
+  overflow-wrap: anywhere;
   color: var(--muted);
 }
 </style>

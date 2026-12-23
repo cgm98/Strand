@@ -16,6 +16,7 @@ const filtered = computed(() =>
   ),
 );
 async function change(t: Task, text: string) {
+  if (busy.value) return;
   busy.value = true;
   error.value = "";
   try {
@@ -43,12 +44,13 @@ async function change(t: Task, text: string) {
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="!filtered.length">No hay tareas en esta vista. Escribe «- [ ] » en una nota para crear una.</p>
     <div v-for="t in filtered" :key="t.id + ':' + t.index + t.raw" class="row">
-      <input type="checkbox" :disabled="busy" :aria-label="t.label" :checked="t.done" @change="change(t, toggleTask(t))" />
-      <button class="task" @click="emit('open', t.id)">
+      <input type="checkbox" :disabled="busy" :aria-label="t.label || 'Sin descripción'" :checked="t.done" @click.prevent="change(t, toggleTask(t))" />
+      <button :disabled="busy" class="task" @click="emit('open', t.id)">
         <span :class="{ done: t.done }">{{ t.label || "Sin descripción" }}</span><small>{{ t.title }}</small>
       </button>
       <form @submit.prevent="change(t, schedule(t.raw, ($event.target as HTMLFormElement).due.value, ($event.target as HTMLFormElement).cycle.value))">
         <input
+          :disabled="busy"
           name="due"
           class="field"
           :class="{ late: !t.done && Date.parse(t.date) < Date.now() }"
@@ -56,7 +58,7 @@ async function change(t: Task, text: string) {
           :value="t.date"
           aria-label="Vencimiento"
         />
-        <select name="cycle" :value="t.repeat" class="field" aria-label="Repetir">
+        <select :disabled="busy" name="cycle" :value="t.repeat" class="field" aria-label="Repetir">
           <option value="">Una vez</option>
           <option value="diaria">Cada día</option>
           <option value="semanal">Cada semana</option>

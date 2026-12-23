@@ -46,22 +46,26 @@ fn entries(conn: &rusqlite::Connection) -> AppResult<Vec<Entry>> {
         files.dedup();
         let mut pending = 0;
         let mut done = 0;
-        let mut fence = None;
+        let mut fence: Option<&str> = None;
         let mut code = false;
         let mut tasks = vec![];
         for (index, raw) in body.lines().enumerate() {
             let line = raw.trim_start();
-            if line.starts_with("```") || line.starts_with("~~~") {
-                let marker = &line[..3];
-                if fence == Some(marker) {
+            // Un cierre necesita el mismo marcador, al menos la longitud de
+            // apertura y solo espacios después. Los ejemplos anidados son código.
+            if let Some(marker) = fence {
+                if line.strip_prefix(marker).is_some_and(|rest| {
+                    rest.trim_end_matches(char::is_whitespace)
+                        .bytes().all(|b| b == marker.as_bytes()[0])
+                }) {
                     fence = None;
-                } else if fence.is_none() {
-                    fence = Some(marker);
-                    code = true;
                 }
                 continue;
             }
-            if fence.is_some() {
+            if line.starts_with("```") || line.starts_with("~~~") {
+                let len = line.bytes().take_while(|&b| b == line.as_bytes()[0]).count();
+                fence = Some(&line[..len]);
+                code = true;
                 continue;
             }
             if let Some(task) = line.strip_prefix(['-', '+', '*']).map(str::trim_start) {
@@ -340,7 +344,10 @@ mod tests {
             &db,
             &crate::models::CreateNote {
                 title: "Ejemplo".into(),
-                body: "- [ ] Pendiente\n- [x] Lista\n```\n- [ ] ejemplo\n```".into(),
+                body: concat!(
+                    "- [ ] Pendiente\n````markdown\n```\n- [ ] ejemplo\n```\n`````\n",
+                    "~~~\n~~~texto\n- [x] ejemplo\n~~~\n- [x] Lista"
+                ).into(),
                 folder_id: None,
             },
         )

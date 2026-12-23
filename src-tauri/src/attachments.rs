@@ -56,7 +56,7 @@ pub fn cover_ref(body: &str) -> Option<(std::ops::Range<usize>, &str)> {
     None
 }
 
-fn collect_refs(body: &str, out: &mut HashSet<String>) {
+pub(crate) fn collect_refs(body: &str, out: &mut HashSet<String>) {
     if let Some((_, name)) = cover_ref(body) {
         out.insert(name.to_string());
     }

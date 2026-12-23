@@ -93,8 +93,10 @@ const cards = computed<KpiCard[]>(() => {
   padding: 4px 0;
 }
 .kpi-grid {
+  max-height: var(--visual-height);
+  overflow: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 10px;
 }
 .kpi-card {

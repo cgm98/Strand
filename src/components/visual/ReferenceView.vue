@@ -72,7 +72,7 @@ function duplicate() {
       <p v-if="!busy && !block" role="status">Origen no disponible</p>
       <template v-if="block?.kind === 'decision'">
         <strong>{{ block.config.status }}</strong>
-        <dl>
+        <dl class="data-scroll">
           <template v-for="(label, key) in fields" :key="key"
             ><dt>{{ label }}</dt>
             <dd>{{ block.config[key] || "—" }}</dd></template
